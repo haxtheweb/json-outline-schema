@@ -30,7 +30,7 @@
     "type": "skeleton",
     "structure": "from-skeleton",
     "items": [
-      { "id": "syllabus", "title": "Syllabus", "slug": "syllabus", "order": 0, "parent": null, "indent": 0, "content": "<p>Course overview.</p>", "metadata": { "published": true, "hideInMenu": false, "tags": [] } },
+      { "id": "syllabus", "title": "Syllabus", "slug": "syllabus", "order": 0, "parent": null, "indent": 0, "content": "<p>{{choices.courseName}}: course overview.</p>", "metadata": { "published": true, "hideInMenu": false, "tags": [] } },
       { "id": "unit-1", "title": "Unit 1", "slug": "unit-1", "order": 1, "parent": null, "indent": 0, "content": "<p>Unit 1 overview.</p>", "metadata": { "published": true, "hideInMenu": false, "tags": [] } },
       { "id": "unit-1-lesson-1", "title": "Lesson 1", "slug": "unit-1/lesson-1", "order": 0, "parent": "unit-1", "indent": 1, "content": "<p>Lesson content.</p>", "metadata": { "published": true, "hideInMenu": false, "tags": [] } },
       { "id": "unit-2", "title": "Unit 2", "slug": "unit-2", "order": 2, "parent": null, "indent": 0, "content": "<p>Unit 2 overview.</p>", "metadata": { "published": true, "hideInMenu": false, "tags": [] } },
@@ -38,6 +38,11 @@
     ],
     "files": []
   },
+  "choices": [
+    { "id": "courseName", "label": "Course name", "type": "text", "required": true, "default": "Example course" },
+    { "id": "units", "label": "Units to include", "type": "pages", "options": [{ "value": "unit-1", "label": "Unit 1" }, { "value": "unit-2", "label": "Unit 2" }], "default": ["unit-1", "unit-2"] },
+    { "id": "theme", "label": "Look", "type": "theme", "options": [{ "value": "clean-one", "label": "Clean One" }, { "value": "polaris-flex-theme", "label": "Polaris Flex" }], "default": "clean-one" }
+  ],
   "theme": {
     "hexCode": "#006699",
     "cssVariable": "--simple-colors-default-theme-light-blue-7",

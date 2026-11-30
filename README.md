@@ -120,7 +120,7 @@ node scripts/validate.js --json site.json               # machine-readable repor
 npm test                                                # self-test against examples/
 ```
 
-Examples: [`example.json`](example.json) (HAXcms site), [`examples/minimal.json`](examples/minimal.json) (smallest valid outline), [`examples/skeleton.json`](examples/skeleton.json), [`examples/legacy-values.json`](examples/legacy-values.json) (older value forms that are still readable but should never be written), and [`examples/invalid/`](examples/invalid) (one file per mistake the validator catches). `examples/skeleton.json` also shows `site.plugins`, and `example.json` shows plugin values on a page (`metadata.plugins`).
+Examples: [`example.json`](example.json) (HAXcms site), [`examples/minimal.json`](examples/minimal.json) (smallest valid outline), [`examples/skeleton.json`](examples/skeleton.json), [`examples/legacy-values.json`](examples/legacy-values.json) (older value forms that are still readable but should never be written), and [`examples/invalid/`](examples/invalid) (one file per mistake the validator catches). `examples/skeleton.json` also shows `site.plugins` and `choices`, and `example.json` shows plugin values on a page (`metadata.plugins`).
 
 ## Site folder contract
 
@@ -274,6 +274,7 @@ A typical skeleton JSON document has this top-level structure:
     "items": [ /* outline items */ ],
     "files": []
   },
+  "choices": [ /* optional: questions asked before the site is created */ ],
   "theme": { /* visual metadata for dashboards */ },
   "_skeleton": { /* optional export metadata from site-skeleton-generator */ }
 }
@@ -332,6 +333,29 @@ Each entry in `build.items` typically has:
 Skeleton items have no `location`; HAXcms issues fresh ids and page files when it builds a site, and content can reference other items by these ids (elements with a `siteToSkeleton` haxHook rewrite their own references).
 
 These `items` can be thought of as an extended JSON Outline Schema: they express the same outline relationships while also providing initial page content and richer per-page metadata.
+
+#### `choices` (optional, draft)
+
+The questions asked before a site is created from this skeleton. In the HAX UI a skeleton is offered as a **Kit** (the word that replaces "template"); a Kit with choices shows its questions first, and `createSite` builds the site with the answers (https://github.com/haxtheweb/issues/issues/3434). This is a proposal: neither backend reads `choices` yet, and a skeleton that carries them still builds as it does today.
+
+Each choice has an `id` (letters and digits, starting lowercase), a `label`, an optional `description`, `required` and `default`, and a `type`:
+
+| `type` | Asks for | `options` | `default` |
+|---|---|---|---|
+| `text` | a short string | not allowed | string |
+| `select` | one of a list | required, `{ value, label }` | one option value |
+| `boolean` | yes or no | not allowed | `true` / `false` |
+| `pages` | which `build.items` to include | required; each `value` is an item `id` | list of option values |
+| `theme` | the site's theme | optional list of theme tags; left out, any installed theme | a theme tag |
+
+What `createSite` does with the answers, before it builds anything:
+
+- every `{{choices.<id>}}` in the skeleton's strings (`site`, `build.items` titles and `content`, `meta` text) is replaced with the answer;
+- items a `pages` answer leaves out are dropped, with their children;
+- a `theme` answer sets `site.theme`;
+- a missing answer takes the `default`; a `required` choice with neither refuses the create before anything is written.
+
+The validator also checks that choice ids are unique, that every `pages` option names a `build.items` id, that a `default` is one of the choice's options, and that every `{{choices.<id>}}` placeholder names a declared choice. See `examples/skeleton.json`.
 
 #### `theme`
 

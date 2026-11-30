@@ -195,6 +195,52 @@ function siteChecks (doc) {
   return warnings
 }
 
+/**
+ * Skeleton choices (the questions asked before a site is built from a
+ * skeleton, haxtheweb/issues#3434): ids are unique, a `pages` option names a
+ * `build.items` id, a default is one of the choice's options, and every
+ * `{{choices.<id>}}` placeholder names a declared choice.
+ */
+function choiceChecks (doc) {
+  const errors = []
+  const choices = doc && Array.isArray(doc.choices) ? doc.choices : []
+  const items = doc && doc.build && Array.isArray(doc.build.items) ? doc.build.items : []
+  const itemIds = new Set(items.map((item) => item && item.id).filter((id) => typeof id === 'string'))
+  const declared = new Set()
+  choices.forEach((c, i) => {
+    if (!c || typeof c !== 'object' || typeof c.id !== 'string') return
+    if (declared.has(c.id)) errors.push({ path: `/choices/${i}/id`, message: `duplicate choice id "${c.id}"` })
+    declared.add(c.id)
+    const values = Array.isArray(c.options) ? c.options.map((o) => o && o.value) : []
+    if (c.type === 'pages') {
+      values.forEach((v, j) => {
+        if (!itemIds.has(v)) errors.push({ path: `/choices/${i}/options/${j}/value`, message: `page "${v}" does not match any build.items id` })
+      })
+    }
+    if (values.length && (c.type === 'select' || c.type === 'pages' || c.type === 'theme') && typeof c.default !== 'undefined') {
+      const defaults = Array.isArray(c.default) ? c.default : [c.default]
+      defaults.forEach((d) => {
+        if (!values.includes(d)) errors.push({ path: `/choices/${i}/default`, message: `default "${d}" is not one of the choice's option values` })
+      })
+    }
+  })
+  // placeholders anywhere outside the choices list itself
+  const rest = Object.assign({}, doc)
+  delete rest.choices
+  const text = JSON.stringify(rest)
+  const pattern = /\{\{\s*choices\.([A-Za-z0-9]+)\s*\}\}/g
+  let match
+  const reported = new Set()
+  while ((match = pattern.exec(text)) !== null) {
+    const id = match[1]
+    if (!declared.has(id) && !reported.has(id)) {
+      reported.add(id)
+      errors.push({ path: '/choices', message: `placeholder {{choices.${id}}} has no matching choice` })
+    }
+  }
+  return errors
+}
+
 function validateDoc (doc, type, validators) {
   const validate = validators[type]
   const ok = validate(doc)
@@ -207,7 +253,8 @@ function validateDoc (doc, type, validators) {
   const items = type === 'skeleton' ? doc && doc.build && doc.build.items : doc && doc.items
   const ref = referentialChecks(items, type)
   const warnings = type === 'site' ? siteChecks(doc).concat(ref.warnings) : ref.warnings
-  return { errors: errors.concat(ref.errors), warnings }
+  const choiceErrors = type === 'skeleton' ? choiceChecks(doc) : []
+  return { errors: errors.concat(ref.errors, choiceErrors), warnings }
 }
 
 /** The contract must itself follow schema/site-contract.schema.json. */

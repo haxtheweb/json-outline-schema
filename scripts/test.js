@@ -58,8 +58,9 @@ check('examples/invalid/cycle-and-duplicates.json', false, ['duplicate id', 'dup
 check('examples/invalid/haxcms-unknown-item-key.json', false, ['"content"', 'novice, expert'])
 check('examples/invalid/skeleton-bad-plugin-id.json', false, ['must match pattern'])
 check('examples/invalid/haxcms-bad-plugin-values.json', false, ['must match pattern', 'must be object'])
+check('examples/invalid/skeleton-bad-choices.json', false, ['must have required property \'options\'', 'duplicate choice id', 'does not match any build.items id', 'is not one of the choice\'s option values', 'placeholder {{choices.unitIntro}} has no matching choice'])
 
-if (fs.readdirSync(path.join(root, 'examples', 'invalid')).length !== 5) {
+if (fs.readdirSync(path.join(root, 'examples', 'invalid')).length !== 6) {
   failures++
   console.log('FAIL examples/invalid has files without an expectation in scripts/test.js')
 }
