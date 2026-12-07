@@ -77,8 +77,12 @@
           "type": "string"
         },
         "rule": {
-          "description": "A check beyond the path existing. item-location: required once per item in site.json, at that item's `location`.",
-          "enum": ["item-location"]
+          "description": "A check beyond the path existing. item-location: required once per item in site.json, at that item's `location`. jos-index: the file is a JSON Outline Schema index (an `items` list) and every item's `location` resolves to a file inside the folder that holds the index's `entities/` folder (for a site, `_config/`).",
+          "enum": ["item-location", "jos-index"]
+        },
+        "public": {
+          "description": "True when the path is safe to publish: it is cloned with the site, committed and copied by static builds. Every path in a site folder is public in this sense; the field is set where a reader could assume otherwise (the site `_config/` folder). Secrets and private records never live in a site folder.",
+          "type": "boolean"
         },
         "replacedBy": {
           "description": "For a retired entry, the path that took its place.",

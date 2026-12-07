@@ -143,6 +143,14 @@ Each entry has a `status` and an `owner`:
 - **status**: `required` (from the entry's `level` up), `optional`, or `retired`. A retired path is no longer written. A site that already has one stays valid (a warning); a newly made site must not have one.
 - **owner**: `authored` (never overwritten by HAXcms), `managed` (rewritten on rebuild), `partly-managed` (HAXcms owns the part its `policy` names), `generated` (rebuilt from `site.json` or page content), `scaffold` (copied once when the site is made), `deployment` (placed by whatever serves the site).
 
+### The site `_config/` folder
+
+`_config/` at the site root holds the site's configuration: regions, templates and theme settings, the portable definition of the site. It is **public**: cloned with the site, committed and copied by static builds, and its entries say so with `"public": true`. Secrets, plugin enablement and private records never go there; they live in the HAXcms-level `_config/`, keyed by the site's UUID. The underscore keeps the folder from colliding with a page slug. Tracked in [haxtheweb/issues#3447](https://github.com/haxtheweb/issues/issues/3447).
+
+`_config/entities/<type>s.json` (for example `regions.json`) is an entity index: a JSON Outline Schema `items` list whose `location`s are relative to `_config/`. The contract checks it with the `jos-index` rule: every item has a unique string `id`, and its `location` is a safe relative path to a file that exists.
+
+Where each kind of data is stored, the storage resolver both backends share, config entities and the site write lock are specified in [ENTITIES.md](ENTITIES.md), with the format of `entities.yaml` in [`schema/entity-registry.schema.json`](schema/entity-registry.schema.json) and the cases both backends run in [`conformance/entities/`](conformance/entities).
+
 In a path, `*` matches within one segment and `**` matches any depth. A path without a wildcard is matched first; otherwise the first matching entry wins.
 
 ```bash

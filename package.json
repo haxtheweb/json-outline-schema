@@ -33,7 +33,9 @@
     "scripts/validate.js",
     "scripts/site-folder.js",
     "example.json",
-    "examples/"
+    "examples/",
+    "ENTITIES.md",
+    "conformance/"
   ],
   "engines": {
     "node": ">=18"

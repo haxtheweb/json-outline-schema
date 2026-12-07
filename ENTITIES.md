@@ -1,0 +1,79 @@
+# HAXcms entity storage: scopes, the storage resolver, config entities and the site write lock
+
+This is the contract both HAXcms backends (haxcms-nodejs and haxcms-php) implement for the entity layer. It lives here, next to the site folder contract, until the HAXcms contract repo exists ([haxtheweb/issues#3450](https://github.com/haxtheweb/issues/issues/3450)). Design and landing order: [haxtheweb/issues#3447](https://github.com/haxtheweb/issues/issues/3447), [haxtheweb/issues#3055](https://github.com/haxtheweb/issues/issues/3055) (Phase 4), [haxtheweb/issues#3467](https://github.com/haxtheweb/issues/issues/3467), [haxtheweb/issues#3465](https://github.com/haxtheweb/issues/issues/3465) (Phase 1B).
+
+Machine-readable parts:
+
+- [`schema/entity-registry.schema.json`](schema/entity-registry.schema.json): the format of each backend's `entities.yaml`.
+- [`conformance/entities/`](conformance/entities): cases both backends run. Each backend carries an identical copy and runs every case in its own test suite.
+
+## The rule
+
+- **A site's `_config/` folder is public.** It is cloned with the site, committed and copied by static builds. It holds the portable site definition: regions, templates, theme settings.
+- **Secrets, plugin enablement and private records never go in a site folder.** They live in the HAXcms-level `_config/`, keyed by site UUID where they belong to one site, so a rename cannot orphan them and a clone cannot carry them.
+- **One function decides where data lives.** The storage resolver is the only code that turns a scope into a folder. Features never build these paths themselves.
+
+## Scopes
+
+| Scope | Folder | Public | On clone | Published |
+| --- | --- | --- | --- | --- |
+| `site` | `<siteDirectory>/_config` | yes | comes along | yes |
+| `siteData` | `<systemConfig>/siteData/<siteUuid>` | no | stays behind | never |
+| `system` | `<systemConfig>` | no | n/a | never |
+| `user` | `<systemConfig>/user` | no | n/a | never |
+
+`<systemConfig>` is the HAXcms-level `_config` folder: `<HAXCMS_ROOT>/_config` for a multi-site install, and the discovered config folder (for example `~/.haxcmsconfig`) for haxcms-nodejs serving a single site. haxcms-browser and haxcms-desktop give it their own saved location. `user` is one folder today (single-user installs and desktop are one user); HAXiam resolves it per user later without changing callers.
+
+`<siteUuid>` is the site's `site.json` `id`. It must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`; anything else is refused (`invalid-site-uuid`), so it can never name a folder outside `siteData/`.
+
+## The storage resolver
+
+`resolve(scope, { site, user })` returns `{ scope, directory, public }`.
+
+- `site` and `siteData` need a site; without one the call is refused (`site-required`).
+- An unknown scope is refused (`unknown-scope`).
+- **Invariant:** a private scope (`siteData`, `system`, `user`) never resolves to a folder inside the site folder. The resolver compares real paths and refuses (`private-inside-site`) when the system config folder sits inside the site, which can happen when a standalone site's config was discovered from its own folder. Nothing private is then ever written under `<site>/`.
+- The resolver creates nothing. Storage creates the folders it writes to.
+
+## Storage types
+
+| `storage.type` | Writable | What it is |
+| --- | --- | --- |
+| `datastore` | yes | Files and their `files.json` records (the `file` entity). |
+| `config` | yes | One JSON document per key (CMI). |
+| `jos.items` | no (for now) | Pages in `site.json`. |
+| `jos.index` | yes (Phase 3) | A JSON Outline Schema index in `<scope>/entities/<type>s.json` whose items point by `location` to one file each, relative to the scope folder. Regions and templates. |
+| `jos` | no | A `site.json` manifest (the `site` entity). |
+| `webcomponent`, `file` | no | Theme and skeleton listings. |
+
+## Config entities (`storage.type: config`)
+
+A config entity is a small document identified by a key, stored at `storage.location` under its scope's folder, with `{key}` replaced: for `media` at system scope with `location: settings/{key}.json`, `<systemConfig>/settings/media.json`. That is the file HAXcms already used, so moving a setting onto the config entity changes nothing on disk.
+
+- **Keys are declared.** `storage.keys` lists the keys the entity knows. `load`, `save`, `delete` and `list` refuse any other key (`unknown-key`), so a key can never be a path.
+- **Format.** JSON, two-space indent, one trailing newline. A file that does not parse loads as an empty document, never as an error the caller must handle; the next save replaces it.
+- **Atomic writes.** Every save writes a temporary file in the same folder and renames it over the target. A failed save leaves the previous file and no temporary file.
+- **Secrets.** When `storage.secret` is true, files are written with mode `0600` (where the platform has modes) and the entity is never listed or loaded through an HTTP route.
+- **Scope.** `storage.scope` is the scope the documents live in. A config entity at `site` scope is public by the rule above, so a definition with `secret: true` must not use `site` scope; the registry schema refuses it.
+
+## The site write lock
+
+Every entity `save` and `delete` at `site` or `siteData` scope runs inside the site's write lock ([haxtheweb/issues#2928](https://github.com/haxtheweb/issues/issues/2928)).
+
+- **Lock file:** `<systemConfig>/siteData/<siteUuid>/.haxcms-write.lock`, outside the site folder so a static build or commit never picks it up.
+- **Exclusive, and never stuck.** A lock left by a process that died must not block the next writer. haxcms-php holds an exclusive `flock` on the file, which the operating system releases. haxcms-nodejs has no `flock`, so it creates the file exclusively with its process id in it and takes over a file whose process is no longer running. A site is served by one backend at a time, so the two never share a lock file.
+- **Timeout:** 10 seconds by default. A writer that cannot get the lock in time fails with `site-locked`, which routes answer with HTTP 503.
+- **Nesting:** `transaction(site, work)` inside another transaction for the same site runs `work` without taking the lock again.
+- **Release:** the lock is released when `work` returns or throws.
+
+This first step covers entity writes. Core site writes (saveOutline, page saves) join the same lock once the regression suites in [haxtheweb/issues#3293](https://github.com/haxtheweb/issues/issues/3293) exist, as #2928 says.
+
+## Conformance cases
+
+[`conformance/entities/`](conformance/entities) holds one JSON file per area. Every case has an `id` (stable, shared by both backends) and a `title`. Paths in expectations use `{system}`, `{site}` and `{siteUuid}` for the folders a backend's test makes.
+
+- `resolver.json`: scope to folder, public flag, refusals.
+- `config.json`: save, load, list and delete on a config entity; atomic write; key allowlist; secret file mode; byte format.
+- `lock.json`: nesting, timeout, release after an error.
+
+A backend runs every case. One it cannot pass yet runs as a known bug (skipped, with the case id), the same convention as the fault-injection tests.
