@@ -1,5 +1,10 @@
 # JSON Outline Schema
 
+[![Project Status: Active – The project has reached a stable, usable state and is being actively developed.](https://www.repostatus.org/badges/latest/active.svg)](https://www.repostatus.org/#active)
+[![validate](https://github.com/haxtheweb/json-outline-schema/actions/workflows/validate.yml/badge.svg?branch=master)](https://github.com/haxtheweb/json-outline-schema/actions/workflows/validate.yml?query=branch%3Amaster)
+[![Published on npm](https://img.shields.io/npm/v/@haxtheweb/json-outline-schema-spec?style=flat)](https://www.npmjs.com/package/@haxtheweb/json-outline-schema-spec)
+[![License](https://img.shields.io/github/license/haxtheweb/json-outline-schema)](https://github.com/haxtheweb/json-outline-schema/blob/master/LICENSE)
+
 📖 **[Browse the rendered docs](https://haxtheweb.github.io/json-outline-schema/)** — this README's content, chunked into a navigable HAXsite (once GitHub Pages is enabled for this repo).
 
 ## Onboarding
