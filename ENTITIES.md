@@ -73,6 +73,14 @@ A config entity is a small document identified by a key, stored at `storage.loca
 - **Scope.** `storage.scope` is the scope the documents live in. An entity whose records exist at more than one level lists them in `storage.scopes` (it must include `storage.scope`, the default), and a caller picks one; any other is refused (`scope-not-allowed`). The entity's own `scope` only says where it is listed; storage reads `storage.scope` and `storage.scopes`. A config entity at `site` scope is public by the rule above, so a definition with `secret: true` must not use `site` scope; the registry schema refuses it.
 - **Locations stay out of each other's way.** A config `location` has no segment that starts with a dot and never starts with `entities/` (the entity indexes). At `system` scope it never starts with `siteData/` or `user/` (the other scopes' folders), and at `user` scope never with `files/` (the public uploads). Two config entities never share a scope and location; the registry test in each backend checks it.
 
+## What a config document may hold
+
+Every `save` and `update` checks the document before anything is written; a refused document leaves the file as it was.
+
+- **An object, of a sane size.** A config document is a JSON object. A list or a single value at the top, nesting deeper than 32 levels, or an object key that is a whole number (`"2"`, `"10"`) is refused (`invalid-document`); use a list for numbered things. A document over 262144 bytes as written is refused (`document-too-large`).
+- **A value schema.** `storage.valueSchema` describes every document of the entity, and `storage.valueSchemas.<key>` the document of one declared key. It is a small subset of JSON Schema, the same idea as HAXSchema: enough to stand on, short enough that both backends implement all of it and the conformance cases pin every keyword. The keywords are `type` (`object`, `array`, `string`, `number`, `integer`, `boolean`, `null`, or a list of them, as in `[integer, null]` for a field that may be empty), `properties`, `required`, `additionalProperties` (`false` or a schema), `items`, `enum` (strings, numbers, booleans, null), `minimum`, `maximum`, `minLength`, `maxLength` (counted in characters, not bytes), `minItems` and `maxItems`. A keyword only applies to the kind of value it is about, as in JSON Schema. The registry schema refuses any other keyword, so a schema can never mean one thing in one backend and another in the other. A document that does not follow its schema is refused (`invalid-document`). Loading never validates: a file edited by hand still loads.
+- **A version.** `storage.version` (a whole number, 1 or more) is the version of the entity's documents. Storage owns the top-level `schemaVersion` field: every save stamps it, and a value schema never lists it. A document with no `schemaVersion` is version 1. `load` returns an older document upgraded in memory, one registered step per version (`registerUpgrade(type, fromVersion, change)`; a missing step changes nothing), and the file is only rewritten by the next save. A file with a newer version than the code knows still loads as it is, and `save` and `update` refuse to write over it (`newer-version`), so an older HAXcms beside a newer one never takes data back a version.
+
 ## The plugin entity
 
 `plugin` is a config entity with `keyPattern: machine-name` and `scopes: [system, siteData]`, one JSON document per plugin at `plugins/{key}.json`:
@@ -81,6 +89,14 @@ A config entity is a small document identified by a key, stored at `storage.loca
 - **per site:** `<systemConfig>/siteData/<siteUuid>/plugins/<id>.json`. It is private and keyed by UUID, so a rename can't orphan it and a clone doesn't carry it.
 
 One document per plugin means enabling one plugin never rewrites another's record, and every write is atomic and inside a write lock. Non-secret plugin settings go in the same scope. Secrets stay with the API keys. A plugin's data that is portable and publishable is the only plugin data that goes in the site `_config/`.
+
+## Private site data belongs to one site folder
+
+`siteData/<siteUuid>/` is keyed by the id in `site.json`, and that id is public and authored. An id alone is therefore never enough to reach private data.
+
+- The first writer to take a site's lock records the site folder in `<systemConfig>/siteData/<siteUuid>/.haxcms-owner.json`.
+- `resolve('siteData', { site })`, and so every load, save and lock for that site, refuses (`site-id-claimed`) when the record names another site folder that still exists. A copied or imported site that carries an id already in use gets nothing of the other site's private data until it has an id of its own; whatever brings a site in gives it a new id when its id is claimed.
+- A site folder that was renamed or moved keeps its data: when the folder in the record is gone, the next site with that id takes the record over.
 
 ## The write locks
 
@@ -101,7 +117,8 @@ This first step covers entity writes. Core site writes (saveOutline, page saves)
 [`conformance/entities/`](conformance/entities) holds one JSON file per area. Every case has an `id` (stable, shared by both backends) and a `title`. Paths in expectations use `{system}`, `{site}` and `{siteUuid}` for the folders a backend's test makes.
 
 - `resolver.json`: scope to folder, public flag, refusals.
-- `config.json`: save, load, update, list and delete on a config entity; atomic write; key allowlist; secret file mode; private folder mode; byte format; links in a scope folder.
+- `config.json`: save, load, update, list and delete on a config entity; atomic write; key allowlist; secret file mode; private folder mode; byte format; links in a scope folder; a second site folder with the same id.
+- `document.json`: the document checks (shape, size), every value schema keyword, versions and upgrades.
 - `lock.json`: nesting, timeout, release after an error, locks left behind, the system lock.
 
 A backend runs every case. One it cannot pass yet runs as a known bug (skipped, with the case id), the same convention as the fault-injection tests.

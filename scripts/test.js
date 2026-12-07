@@ -250,6 +250,11 @@ try {
   expect('registry: an unknown keyPattern is refused', !validateRegistry(withStorage({ keyPattern: 'anything' }, ['keys'])))
   expect('registry: {key} only in the last segment', !validateRegistry(withStorage({ location: '{key}/settings.json' })))
   expect('registry: a secret entity cannot list the site scope', !validateRegistry(withStorage({ secret: true, scopes: ['system', 'site'] })))
+  expect('registry: a value schema takes the subset keywords', validateRegistry(withStorage({ version: 2, valueSchema: { type: 'object', required: ['a'], additionalProperties: false, properties: { a: { type: ['string', 'null'], minLength: 1, maxLength: 5 }, b: { type: 'array', items: { enum: ['x', 1, true, null] }, minItems: 0, maxItems: 2 }, c: { type: 'object', additionalProperties: { type: 'number', minimum: 0, maximum: 1 } } } }, valueSchemas: { alpha: { required: ['b'] } } })), JSON.stringify(validateRegistry.errors))
+  for (const keyword of [{ pattern: '^a' }, { oneOf: [] }, { $ref: '#' }, { format: 'uri' }, { type: 'date' }, { type: ['string', 'date'] }, { type: [] }, { properties: { a: { const: 1 } } }]) {
+    expect(`registry: a value schema refuses ${JSON.stringify(keyword)}`, !validateRegistry(withStorage({ valueSchema: keyword })))
+  }
+  expect('registry: storage.version is a whole number from 1', !validateRegistry(withStorage({ version: 0 })) && !validateRegistry(withStorage({ version: 1.5 })) && validateRegistry(withStorage({ version: 1 })))
   expect('registry: a config location has no dot segment', !validateRegistry(withStorage({ location: '.hidden/{key}.json' })) && !validateRegistry(withStorage({ location: 'settings/.{key}.json' })))
   expect('registry: a config location stays out of entities/', !validateRegistry(withStorage({ location: 'entities/{key}.json' })))
   expect('registry: a system config location stays out of siteData/ and user/', !validateRegistry(withStorage({ location: 'siteData/{key}.json' })) && !validateRegistry(withStorage({ location: 'user/{key}.json' })))
