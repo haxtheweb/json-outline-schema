@@ -250,6 +250,13 @@ try {
   expect('registry: an unknown keyPattern is refused', !validateRegistry(withStorage({ keyPattern: 'anything' }, ['keys'])))
   expect('registry: {key} only in the last segment', !validateRegistry(withStorage({ location: '{key}/settings.json' })))
   expect('registry: a secret entity cannot list the site scope', !validateRegistry(withStorage({ secret: true, scopes: ['system', 'site'] })))
+  expect('registry: a config location has no dot segment', !validateRegistry(withStorage({ location: '.hidden/{key}.json' })) && !validateRegistry(withStorage({ location: 'settings/.{key}.json' })))
+  expect('registry: a config location stays out of entities/', !validateRegistry(withStorage({ location: 'entities/{key}.json' })))
+  expect('registry: a system config location stays out of siteData/ and user/', !validateRegistry(withStorage({ location: 'siteData/{key}.json' })) && !validateRegistry(withStorage({ location: 'user/{key}.json' })))
+  expect('registry: a user config location stays out of files/', !validateRegistry(withStorage({ scope: 'user', location: 'files/{key}.json' })) && validateRegistry(withStorage({ scope: 'user', location: 'settings/{key}.json' })))
+  expect('registry: a reserved folder counts for every scope the entity lists', !validateRegistry(withStorage({ scope: 'siteData', scopes: ['siteData', 'system'], location: 'user/{key}.json' })) && validateRegistry(withStorage({ scope: 'siteData', location: 'user/{key}.json' })))
+  const secretEntity = (entity) => withEntity(Object.assign({}, config, entity, { storage: Object.assign({}, config.storage, { secret: true }) }))
+  expect('registry: a secret entity is internal and has no endpoints', !validateRegistry(secretEntity({})) && !validateRegistry(secretEntity({ auth: 'internal' })) && validateRegistry(secretEntity({ auth: 'internal', endpoints: undefined })))
   for (const [type, entity] of Object.entries(registry.entities)) {
     const s = entity.storage
     if (s.scopes) expect(`registry: ${type} storage.scopes includes storage.scope`, s.scopes.includes(s.scope))

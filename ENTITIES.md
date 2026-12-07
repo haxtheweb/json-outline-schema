@@ -29,12 +29,13 @@ Machine-readable parts:
 
 ## The storage resolver
 
-`resolve(scope, { site, user })` returns `{ scope, directory, public }`.
+`resolve(scope, { site, user })` returns `{ scope, directory, public }`. `pathIn(scope, relativePath, { site, user })` returns the file at `relativePath` under that folder.
 
 - `site` and `siteData` need a site; without one the call is refused (`site-required`).
 - An unknown scope is refused (`unknown-scope`).
 - **Invariant:** a private scope (`siteData`, `system`, `user`) never resolves to a folder inside the site folder. The resolver compares real paths and refuses (`private-inside-site`) when the system config folder sits inside the site, which can happen when a standalone site's config was discovered from its own folder. Nothing private is then ever written under `<site>/`.
-- The resolver creates nothing. Storage creates the folders it writes to.
+- The resolver creates nothing. Storage creates the folders it writes to. A folder made for a private scope is made for the owner only (mode `0700` where the platform has modes).
+- **Invariant: a path under the site scope stays in the site.** `pathIn(scope, relativePath, { site })` is the only way storage turns a location into a file. A location is a plain relative path (no empty, `.` or `..` segment); anything else is refused (`unsafe-path`). At `site` scope it also refuses (`unsafe-path`) when the site's `_config`, any folder under it on the way to the file, or the file itself is a symbolic link. A site folder arrives from a clone, an import or an upload, so nothing in it is trusted to point where its name says: a link in a site's `_config/` can never make a read return a private file or a write land outside the site. The private scopes belong to whoever runs HAXcms; links there are theirs to make.
 
 ## Storage types
 
@@ -65,9 +66,12 @@ A config entity is a small document identified by a key, stored at `storage.loca
 
 - **Keys are safe names.** Either `storage.keys` lists the keys the entity knows (`media`), or `storage.keyPattern: machine-name` accepts any key of the plugin id form, `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`, up to 128 characters (core plugins are known ahead of time, custom ones are not). Any other key is refused (`unknown-key`), so a key can never be a path. `{key}` sits in the last segment of `storage.location`, and `list` with a key pattern returns the documents in that folder whose names match, in key order.
 - **Format.** JSON, two-space indent, one trailing newline. A file that does not parse loads as an empty document, never as an error the caller must handle; the next save replaces it.
+- **Same bytes from both backends.** A document loaded and saved again without a change is written back byte for byte, whichever backend does it: an empty object stays `{}` and an empty list stays `[]` at any depth, `/` and non-ASCII characters are written as they are. Object keys keep their order, except keys that are whole numbers (`"2"`, `"10"`), which JavaScript always orders first; do not use them in a config document.
 - **Atomic writes.** Every save writes a temporary file in the same folder and renames it over the target. A failed save leaves the previous file and no temporary file.
-- **Secrets.** When `storage.secret` is true, files are written with mode `0600` (where the platform has modes) and the entity is never listed or loaded through an HTTP route.
-- **Scope.** `storage.scope` is the scope the documents live in. An entity whose records exist at more than one level lists them in `storage.scopes` (it must include `storage.scope`, the default), and a caller picks one; any other is refused (`scope-not-allowed`). A config entity at `site` scope is public by the rule above, so a definition with `secret: true` must not use `site` scope; the registry schema refuses it.
+- **Atomic updates.** `update(key, change)` loads the document, passes it to `change` (null when there is none) and saves what `change` returns, all inside the scope's write lock. Anything that changes part of a document uses `update`; a separate `load` then `save` can lose another writer's change.
+- **Secrets.** When `storage.secret` is true, files are written with mode `0600` (where the platform has modes) and the entity is never listed or loaded through an HTTP route: the registry schema requires `auth: internal` and no `endpoints`. The temporary file has mode `0600` before the first byte is written to it.
+- **Scope.** `storage.scope` is the scope the documents live in. An entity whose records exist at more than one level lists them in `storage.scopes` (it must include `storage.scope`, the default), and a caller picks one; any other is refused (`scope-not-allowed`). The entity's own `scope` only says where it is listed; storage reads `storage.scope` and `storage.scopes`. A config entity at `site` scope is public by the rule above, so a definition with `secret: true` must not use `site` scope; the registry schema refuses it.
+- **Locations stay out of each other's way.** A config `location` has no segment that starts with a dot and never starts with `entities/` (the entity indexes). At `system` scope it never starts with `siteData/` or `user/` (the other scopes' folders), and at `user` scope never with `files/` (the public uploads). Two config entities never share a scope and location; the registry test in each backend checks it.
 
 ## The plugin entity
 
@@ -76,15 +80,17 @@ A config entity is a small document identified by a key, stored at `storage.loca
 - **system:** `<systemConfig>/plugins/<id>.json`, the record for the whole HAXcms install;
 - **per site:** `<systemConfig>/siteData/<siteUuid>/plugins/<id>.json`. It is private and keyed by UUID, so a rename can't orphan it and a clone doesn't carry it.
 
-One document per plugin means enabling one plugin never rewrites another's record, and every write is atomic and inside the site lock. Non-secret plugin settings go in the same scope. Secrets stay with the API keys. A plugin's data that is portable and publishable is the only plugin data that goes in the site `_config/`.
+One document per plugin means enabling one plugin never rewrites another's record, and every write is atomic and inside a write lock. Non-secret plugin settings go in the same scope. Secrets stay with the API keys. A plugin's data that is portable and publishable is the only plugin data that goes in the site `_config/`.
 
-## The site write lock
+## The write locks
 
-Every entity `save` and `delete` at `site` or `siteData` scope runs inside the site's write lock ([haxtheweb/issues#2928](https://github.com/haxtheweb/issues/issues/2928)).
+Every entity `save`, `update` and `delete` at `site` or `siteData` scope runs inside the site's write lock ([haxtheweb/issues#2928](https://github.com/haxtheweb/issues/issues/2928)). At `system` or `user` scope it runs inside the system write lock, which works the same way.
 
-- **Lock file:** `<systemConfig>/siteData/<siteUuid>/.haxcms-write.lock`, outside the site folder so a static build or commit never picks it up.
-- **Exclusive, and never stuck.** A lock left by a process that died must not block the next writer. haxcms-php holds an exclusive `flock` on the file, which the operating system releases. haxcms-nodejs has no `flock`, so it creates the file exclusively with its process id in it and takes over a file whose process is no longer running. A site is served by one backend at a time, so the two never share a lock file.
-- **Timeout:** 10 seconds by default. A writer that cannot get the lock in time fails with `site-locked`, which routes answer with HTTP 503.
+- **Lock files:** `<systemConfig>/siteData/<siteUuid>/.haxcms-write.lock` for a site, outside the site folder so a static build or commit never picks it up; `<systemConfig>/.haxcms-write.lock` for the system.
+- **Exclusive.** Two writers are never inside the same lock at once, including two that both find a lock left behind.
+- **Never stuck.** A lock left by a process that died must not block the next writer. haxcms-php holds an exclusive `flock` on the file, which the operating system releases. haxcms-nodejs has no `flock`, so it creates the file exclusively, writes its process id and a token made when the process started, and refreshes the file's modified time every 5 seconds while it holds the lock. A lock file is left behind, and taken over, when its process is no longer running, when it names this process's id with another token (a restart that got the same id, as a container does), or when it has not been refreshed for 60 seconds. Only one writer takes over a lock that was left behind; the others wait for that writer.
+- **One backend, one system config.** A site is served by one backend at a time, so the two never share a lock file. The lock lives in the system config folder, so it covers every writer that uses that folder; a second tool working on the same site folder with its own system config (a CLI beside a running server) is not held back by it.
+- **Timeout:** 10 seconds by default. A writer that cannot get the lock in time fails with `site-locked` (`system-locked` for the system lock), which routes answer with HTTP 503. Waiting for a lock never keeps a process running after its work is done.
 - **Nesting:** `transaction(site, work)` inside another transaction for the same site runs `work` without taking the lock again.
 - **Release:** the lock is released when `work` returns or throws.
 
@@ -95,7 +101,7 @@ This first step covers entity writes. Core site writes (saveOutline, page saves)
 [`conformance/entities/`](conformance/entities) holds one JSON file per area. Every case has an `id` (stable, shared by both backends) and a `title`. Paths in expectations use `{system}`, `{site}` and `{siteUuid}` for the folders a backend's test makes.
 
 - `resolver.json`: scope to folder, public flag, refusals.
-- `config.json`: save, load, list and delete on a config entity; atomic write; key allowlist; secret file mode; byte format.
-- `lock.json`: nesting, timeout, release after an error.
+- `config.json`: save, load, update, list and delete on a config entity; atomic write; key allowlist; secret file mode; private folder mode; byte format; links in a scope folder.
+- `lock.json`: nesting, timeout, release after an error, locks left behind, the system lock.
 
 A backend runs every case. One it cannot pass yet runs as a known bug (skipped, with the case id), the same convention as the fault-injection tests.
