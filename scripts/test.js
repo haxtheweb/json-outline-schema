@@ -240,6 +240,20 @@ try {
   expect('registry: a config location cannot leave its scope', !validateRegistry(withEntity(Object.assign({}, config, { storage: Object.assign({}, config.storage, { location: '../{key}.json' }) }))))
   expect('registry: a config location names {key}', !validateRegistry(withEntity(Object.assign({}, config, { storage: Object.assign({}, config.storage, { location: 'settings/media.json' }) }))))
   expect('registry: a secret entity cannot live in the public site scope', !validateRegistry(withEntity(Object.assign({}, config, { storage: Object.assign({}, config.storage, { scope: 'site', secret: true }) }))))
+  const withStorage = (extra, drop = []) => {
+    const storage = Object.assign({}, config.storage, extra)
+    for (const key of drop) delete storage[key]
+    return withEntity(Object.assign({}, config, { storage }))
+  }
+  expect('registry: a config entity takes keyPattern instead of keys', validateRegistry(withStorage({ keyPattern: 'machine-name' }, ['keys'])), JSON.stringify(validateRegistry.errors))
+  expect('registry: keys and keyPattern together are refused', !validateRegistry(withStorage({ keyPattern: 'machine-name' })))
+  expect('registry: an unknown keyPattern is refused', !validateRegistry(withStorage({ keyPattern: 'anything' }, ['keys'])))
+  expect('registry: {key} only in the last segment', !validateRegistry(withStorage({ location: '{key}/settings.json' })))
+  expect('registry: a secret entity cannot list the site scope', !validateRegistry(withStorage({ secret: true, scopes: ['system', 'site'] })))
+  for (const [type, entity] of Object.entries(registry.entities)) {
+    const s = entity.storage
+    if (s.scopes) expect(`registry: ${type} storage.scopes includes storage.scope`, s.scopes.includes(s.scope))
+  }
   expect('registry: an unknown scope is refused', !validateRegistry(withEntity(Object.assign({}, config, { scope: 'everywhere' }))))
 
   const caseDir = path.join(root, 'conformance', 'entities')
@@ -254,6 +268,7 @@ try {
       ids.add(c.id)
     }
     if (doc.definition) expect(`conformance/entities/${name} definition follows the registry schema`, validateRegistry(withEntity(doc.definition)), JSON.stringify(validateRegistry.errors))
+    if (doc.patternDefinition) expect(`conformance/entities/${name} patternDefinition follows the registry schema`, validateRegistry(withEntity(doc.patternDefinition)), JSON.stringify(validateRegistry.errors))
   }
 }
 

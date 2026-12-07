@@ -51,11 +51,20 @@ Machine-readable parts:
 
 A config entity is a small document identified by a key, stored at `storage.location` under its scope's folder, with `{key}` replaced: for `media` at system scope with `location: settings/{key}.json`, `<systemConfig>/settings/media.json`. That is the file HAXcms already used, so moving a setting onto the config entity changes nothing on disk.
 
-- **Keys are declared.** `storage.keys` lists the keys the entity knows. `load`, `save`, `delete` and `list` refuse any other key (`unknown-key`), so a key can never be a path.
+- **Keys are safe names.** Either `storage.keys` lists the keys the entity knows (`media`), or `storage.keyPattern: machine-name` accepts any key of the plugin id form, `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`, up to 128 characters (core plugins are known ahead of time, custom ones are not). Any other key is refused (`unknown-key`), so a key can never be a path. `{key}` sits in the last segment of `storage.location`, and `list` with a key pattern returns the documents in that folder whose names match, in key order.
 - **Format.** JSON, two-space indent, one trailing newline. A file that does not parse loads as an empty document, never as an error the caller must handle; the next save replaces it.
 - **Atomic writes.** Every save writes a temporary file in the same folder and renames it over the target. A failed save leaves the previous file and no temporary file.
 - **Secrets.** When `storage.secret` is true, files are written with mode `0600` (where the platform has modes) and the entity is never listed or loaded through an HTTP route.
-- **Scope.** `storage.scope` is the scope the documents live in. A config entity at `site` scope is public by the rule above, so a definition with `secret: true` must not use `site` scope; the registry schema refuses it.
+- **Scope.** `storage.scope` is the scope the documents live in. An entity whose records exist at more than one level lists them in `storage.scopes` (it must include `storage.scope`, the default), and a caller picks one; any other is refused (`scope-not-allowed`). A config entity at `site` scope is public by the rule above, so a definition with `secret: true` must not use `site` scope; the registry schema refuses it.
+
+## The plugin entity
+
+`plugin` is a config entity with `keyPattern: machine-name` and `scopes: [system, siteData]`, one JSON document per plugin at `plugins/{key}.json`:
+
+- **system:** `<systemConfig>/plugins/<id>.json`, the record for the whole HAXcms install;
+- **per site:** `<systemConfig>/siteData/<siteUuid>/plugins/<id>.json`. It is private and keyed by UUID, so a rename can't orphan it and a clone doesn't carry it.
+
+One document per plugin means enabling one plugin never rewrites another's record, and every write is atomic and inside the site lock. Non-secret plugin settings go in the same scope. Secrets stay with the API keys. A plugin's data that is portable and publishable is the only plugin data that goes in the site `_config/`.
 
 ## The site write lock
 
