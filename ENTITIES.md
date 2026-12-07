@@ -47,6 +47,18 @@ Machine-readable parts:
 | `jos` | no | A `site.json` manifest (the `site` entity). |
 | `webcomponent`, `file` | no | Theme and skeleton listings. |
 
+## Read-only adapters
+
+`theme`, `skeleton`, `site`, `item` and `system` have `storage.enabled: true` with read-only adapters ([haxtheweb/issues#3055](https://github.com/haxtheweb/issues/issues/3055)). Each wraps the code that already lists those things for their own routes, so nothing moves and nothing is written: listing themes or skeletons applies defaults for newly detected ones in memory only. `load` answers one record or nothing, and `save` and `delete` refuse (`read-only`).
+
+- `theme`: the visible themes with `enabled`, keyed by `element`;
+- `skeleton`: the skeletons with `enabled`, keyed by `name` (the machine name);
+- `site`: what the site list answers (`site.json` without `items`), keyed by `metadata.site.name`; a key that is not a plain folder name finds nothing;
+- `item`: one site's pages; `load` takes an id or a slug;
+- `system`: one record, `{ name: "haxcms", backend, version }`, never configuration, keys or paths.
+
+`GET /system/api/v1/entities/{type}` lists the records of an enabled type whose default scope is `system`, and `GET /system/api/v1/entities/{type}/{key}` loads one. Secret and internal entities, and site-level types (`item`, `file`, which have their own site routes), answer 404. Filters and the site-side `/x/api/v1/entities/{type}` come with the query API in Phase 3.
+
 ## Config entities (`storage.type: config`)
 
 A config entity is a small document identified by a key, stored at `storage.location` under its scope's folder, with `{key}` replaced: for `media` at system scope with `location: settings/{key}.json`, `<systemConfig>/settings/media.json`. That is the file HAXcms already used, so moving a setting onto the config entity changes nothing on disk.

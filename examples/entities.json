@@ -84,7 +84,7 @@
       ],
       "storage": {
         "type": "jos.items",
-        "enabled": false,
+        "enabled": true,
         "scope": "site",
         "location": "{siteDirectory}/site.json",
         "collectionKey": "items",
@@ -145,7 +145,7 @@
       ],
       "storage": {
         "type": "webcomponent",
-        "enabled": false,
+        "enabled": true,
         "scope": "system",
         "source": "themeSettings"
       },
@@ -180,7 +180,7 @@
       ],
       "storage": {
         "type": "file",
-        "enabled": false,
+        "enabled": true,
         "scope": "system",
         "location": "{skeletonsDirectory}",
         "indexKey": "name"
@@ -214,7 +214,7 @@
       ],
       "storage": {
         "type": "jos",
-        "enabled": false,
+        "enabled": true,
         "scope": "site",
         "location": "{siteDirectory}/site.json",
         "indexKey": "metadata.site.name"
@@ -252,7 +252,7 @@
       ],
       "storage": {
         "type": "config",
-        "enabled": false,
+        "enabled": true,
         "scope": "system",
         "source": "systemConfig"
       },
