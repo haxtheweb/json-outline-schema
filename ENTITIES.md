@@ -23,7 +23,7 @@ Machine-readable parts:
 | `system` | `<systemConfig>` | no | n/a | never |
 | `user` | `<systemConfig>/user` | no | n/a | never |
 
-`<systemConfig>` is the HAXcms-level `_config` folder: `<HAXCMS_ROOT>/_config` for a multi-site install, and the discovered config folder (for example `~/.haxcmsconfig`) for haxcms-nodejs serving a single site. haxcms-browser and haxcms-desktop give it their own saved location. `user` is one folder today (single-user installs and desktop are one user); HAXiam resolves it per user later without changing callers.
+`<systemConfig>` is the HAXcms-level `_config` folder: `<HAXCMS_ROOT>/_config` for a multi-site install, and the discovered config folder (for example `~/.haxcmsconfig`) for haxcms-nodejs serving a single site. haxcms-browser and haxcms-desktop give it their own saved location. `user` is one folder today (single-user installs and desktop are one user); HAXiam resolves it per user later without changing callers. Its `files/` subfolder already holds the user's public uploads (HAXcms serves `_config/user/files/`), so entity storage at `user` scope never uses a location under `files/`.
 
 `<siteUuid>` is the site's `site.json` `id`. It must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`; anything else is refused (`invalid-site-uuid`), so it can never name a folder outside `siteData/`.
 
