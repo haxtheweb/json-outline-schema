@@ -95,6 +95,42 @@ function isSafeLocation (location) {
 }
 
 /**
+ * Check one entity index (for example `_config/entities/regions.json`).
+ * Locations are relative to the scope root: the folder that holds the
+ * index's `entities/` folder (`_config/` for a site), so the same index
+ * works at every scope. Returns a list of { path, message }.
+ */
+function checkJosIndex (root, file, present) {
+  const problems = []
+  const scopeRoot = path.posix.dirname(path.posix.dirname(file))
+  let index
+  try {
+    index = JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'))
+  } catch (e) {
+    return [{ path: file, message: `cannot read JSON: ${e.message}` }]
+  }
+  if (!index || typeof index !== 'object' || !Array.isArray(index.items)) {
+    return [{ path: file, message: 'an entity index needs an "items" list' }]
+  }
+  const ids = new Set()
+  index.items.forEach((item, i) => {
+    const at = `${file}#/items/${i}`
+    if (!item || typeof item !== 'object' || typeof item.id !== 'string' || item.id === '') {
+      problems.push({ path: at, message: 'item needs a string id' })
+      return
+    }
+    if (ids.has(item.id)) problems.push({ path: `${at}/id`, message: `id "${item.id}" is listed twice` })
+    ids.add(item.id)
+    if (!isSafeLocation(item.location)) {
+      problems.push({ path: `${at}/location`, message: 'location must be a relative path inside the scope root' })
+    } else if (!present.has(`${scopeRoot}/${item.location}`)) {
+      problems.push({ path: `${scopeRoot}/${item.location}`, message: `file for "${item.id}" is missing` })
+    }
+  })
+  return problems
+}
+
+/**
  * Check one folder.
  *
  * options:
@@ -161,6 +197,14 @@ function checkSiteFolder (root, options = {}) {
     } else if (!present.has(entry.path)) {
       fail(entry.level, entry.path, `required at the ${entry.level} level (${entry.owner})`)
     }
+  }
+
+  // jos-index files (_config/entities/*.json): a JSON Outline Schema index
+  // whose item locations resolve inside the folder that holds entities/
+  for (const file of files) {
+    const entry = classify(file)
+    if (!entry || entry.rule !== 'jos-index') continue
+    for (const problem of checkJosIndex(root, file, present)) fail(null, problem.path, problem.message)
   }
 
   // classify what is there
@@ -237,6 +281,7 @@ module.exports = {
   compileContract,
   listFolder,
   isSafeLocation,
+  checkJosIndex,
   checkSiteFolder,
   compareBoilerplate
 }

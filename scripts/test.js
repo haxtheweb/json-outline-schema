@@ -102,7 +102,9 @@ const owners = {
   'custom/src/custom.js': 'scaffold',
   'custom/src/my-theme.js': 'authored',
   'assets/babel-top.js': 'deployment',
-  'assets/logo.svg': 'authored'
+  'assets/logo.svg': 'authored',
+  '_config/entities/regions.json': 'authored',
+  '_config/regions/footer.html': 'authored'
 }
 for (const [file, owner] of Object.entries(owners)) {
   const entry = classify(file)
@@ -112,6 +114,8 @@ expect('contract: theme/ is retired at any depth', classify('theme/theme.css').s
 expect('contract: * does not cross a folder', classify('pages/a/b/index.html').path === 'pages/**')
 expect('contract: an unknown root file has no entry', classify('notes.txt') === null)
 expect('contract: a folder entry never classifies a file', classify('files') === null)
+expect('contract: site _config is public', classify('_config/regions/footer.html').public === true && classify('_config/entities/regions.json').public === true)
+expect('contract: an entity index is checked as a jos-index', classify('_config/entities/regions.json').rule === 'jos-index' && classify('_config/regions/x.json').rule === undefined)
 
 const exampleSite = path.join(root, 'examples', 'site-folder')
 const atContent = validateSiteFolder(exampleSite, { validators })
@@ -187,6 +191,27 @@ try {
   r = validateSiteFolder(path.join(scratch, 'does-not-exist'), { validators })
   expect('site folder: a missing folder fails', !r.valid && messages(r.errors).includes('not a folder'))
 
+  const withConfig = (name, index, files = {}) => copyOfExample(name, (dir) => {
+    fs.mkdirSync(path.join(dir, '_config', 'entities'), { recursive: true })
+    fs.writeFileSync(path.join(dir, '_config', 'entities', 'regions.json'), typeof index === 'string' ? index : JSON.stringify(index))
+    for (const [file, body] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(dir, '_config', file)), { recursive: true })
+      fs.writeFileSync(path.join(dir, '_config', file), body)
+    }
+  })
+  r = validateSiteFolder(withConfig('config-ok', { items: [{ id: 'footer', location: 'regions/footer.html' }] }, { 'regions/footer.html': '<p>hi</p>' }), { exhaustive: true, validators })
+  expect('site folder: a _config entity index whose files exist passes', r.valid, messages(r.errors))
+  r = validateSiteFolder(withConfig('config-missing', { items: [{ id: 'footer', location: 'regions/footer.html' }] }), { validators })
+  expect('site folder: an entity index item without its file fails', !r.valid && messages(r.errors).includes('_config/regions/footer.html: file for "footer" is missing'), messages(r.errors))
+  r = validateSiteFolder(withConfig('config-escape', { items: [{ id: 'footer', location: '../site.json' }] }), { validators })
+  expect('site folder: an entity index location outside the scope is refused', !r.valid && messages(r.errors).includes('inside the scope root'), messages(r.errors))
+  r = validateSiteFolder(withConfig('config-dup', { items: [{ id: 'a', location: 'regions/a.html' }, { id: 'a', location: 'regions/a.html' }] }, { 'regions/a.html': '' }), { validators })
+  expect('site folder: an entity index id listed twice fails', !r.valid && messages(r.errors).includes('listed twice'), messages(r.errors))
+  r = validateSiteFolder(withConfig('config-bad-json', '{'), { validators })
+  expect('site folder: an unreadable entity index fails', !r.valid && messages(r.errors).includes('_config/entities/regions.json: cannot read JSON'), messages(r.errors))
+  r = validateSiteFolder(withConfig('config-no-items', {}), { validators })
+  expect('site folder: an entity index needs items', !r.valid && messages(r.errors).includes('needs an "items" list'), messages(r.errors))
+
   const boilerplate = path.join(scratch, 'boilerplate')
   fs.mkdirSync(path.join(boilerplate, 'theme'), { recursive: true })
   for (const entry of contract.entries) {
@@ -200,6 +225,63 @@ try {
   expect('boilerplate comparison reports missing, extra and retired paths', drift.missing.join() === 'README.md' && drift.extra.join() === 'new-file.txt' && drift.retired.join() === 'theme/theme.css', JSON.stringify(drift))
 } finally {
   fs.rmSync(scratch, { recursive: true, force: true })
+}
+
+// ---- entity registry and conformance cases (ENTITIES.md) ----
+{
+  const Ajv2020 = require('ajv/dist/2020')
+  const ajv = new Ajv2020({ allErrors: true, strict: false })
+  const validateRegistry = ajv.compile(JSON.parse(fs.readFileSync(path.join(root, 'schema', 'entity-registry.schema.json'), 'utf8')))
+  const registry = JSON.parse(fs.readFileSync(path.join(root, 'examples', 'entities.json'), 'utf8'))
+  expect('examples/entities.json follows entity-registry.schema.json', validateRegistry(registry), JSON.stringify(validateRegistry.errors))
+  const withEntity = (entity) => ({ schema: registry.schema, entities: { x: entity } })
+  const config = registry.entities.config
+  expect('registry: a config entity needs declared keys', !validateRegistry(withEntity(Object.assign({}, config, { storage: Object.assign({}, config.storage, { keys: undefined }) }))))
+  expect('registry: a config location cannot leave its scope', !validateRegistry(withEntity(Object.assign({}, config, { storage: Object.assign({}, config.storage, { location: '../{key}.json' }) }))))
+  expect('registry: a config location names {key}', !validateRegistry(withEntity(Object.assign({}, config, { storage: Object.assign({}, config.storage, { location: 'settings/media.json' }) }))))
+  expect('registry: a secret entity cannot live in the public site scope', !validateRegistry(withEntity(Object.assign({}, config, { storage: Object.assign({}, config.storage, { scope: 'site', secret: true }) }))))
+  const withStorage = (extra, drop = []) => {
+    const storage = Object.assign({}, config.storage, extra)
+    for (const key of drop) delete storage[key]
+    return withEntity(Object.assign({}, config, { storage }))
+  }
+  expect('registry: a config entity takes keyPattern instead of keys', validateRegistry(withStorage({ keyPattern: 'machine-name' }, ['keys'])), JSON.stringify(validateRegistry.errors))
+  expect('registry: keys and keyPattern together are refused', !validateRegistry(withStorage({ keyPattern: 'machine-name' })))
+  expect('registry: an unknown keyPattern is refused', !validateRegistry(withStorage({ keyPattern: 'anything' }, ['keys'])))
+  expect('registry: {key} only in the last segment', !validateRegistry(withStorage({ location: '{key}/settings.json' })))
+  expect('registry: a secret entity cannot list the site scope', !validateRegistry(withStorage({ secret: true, scopes: ['system', 'site'] })))
+  expect('registry: a value schema takes the subset keywords', validateRegistry(withStorage({ version: 2, valueSchema: { type: 'object', required: ['a'], additionalProperties: false, properties: { a: { type: ['string', 'null'], minLength: 1, maxLength: 5 }, b: { type: 'array', items: { enum: ['x', 1, true, null] }, minItems: 0, maxItems: 2 }, c: { type: 'object', additionalProperties: { type: 'number', minimum: 0, maximum: 1 } } } }, valueSchemas: { alpha: { required: ['b'] } } })), JSON.stringify(validateRegistry.errors))
+  for (const keyword of [{ pattern: '^a' }, { oneOf: [] }, { $ref: '#' }, { format: 'uri' }, { type: 'date' }, { type: ['string', 'date'] }, { type: [] }, { properties: { a: { const: 1 } } }]) {
+    expect(`registry: a value schema refuses ${JSON.stringify(keyword)}`, !validateRegistry(withStorage({ valueSchema: keyword })))
+  }
+  expect('registry: storage.version is a whole number from 1', !validateRegistry(withStorage({ version: 0 })) && !validateRegistry(withStorage({ version: 1.5 })) && validateRegistry(withStorage({ version: 1 })))
+  expect('registry: a config location has no dot segment', !validateRegistry(withStorage({ location: '.hidden/{key}.json' })) && !validateRegistry(withStorage({ location: 'settings/.{key}.json' })))
+  expect('registry: a config location stays out of entities/', !validateRegistry(withStorage({ location: 'entities/{key}.json' })))
+  expect('registry: a system config location stays out of siteData/ and user/', !validateRegistry(withStorage({ location: 'siteData/{key}.json' })) && !validateRegistry(withStorage({ location: 'user/{key}.json' })))
+  expect('registry: a user config location stays out of files/', !validateRegistry(withStorage({ scope: 'user', location: 'files/{key}.json' })) && validateRegistry(withStorage({ scope: 'user', location: 'settings/{key}.json' })))
+  expect('registry: a reserved folder counts for every scope the entity lists', !validateRegistry(withStorage({ scope: 'siteData', scopes: ['siteData', 'system'], location: 'user/{key}.json' })) && validateRegistry(withStorage({ scope: 'siteData', location: 'user/{key}.json' })))
+  const secretEntity = (entity) => withEntity(Object.assign({}, config, entity, { storage: Object.assign({}, config.storage, { secret: true }) }))
+  expect('registry: a secret entity is internal and has no endpoints', !validateRegistry(secretEntity({})) && !validateRegistry(secretEntity({ auth: 'internal' })) && validateRegistry(secretEntity({ auth: 'internal', endpoints: undefined })))
+  for (const [type, entity] of Object.entries(registry.entities)) {
+    const s = entity.storage
+    if (s.scopes) expect(`registry: ${type} storage.scopes includes storage.scope`, s.scopes.includes(s.scope))
+  }
+  expect('registry: an unknown scope is refused', !validateRegistry(withEntity(Object.assign({}, config, { scope: 'everywhere' }))))
+
+  const caseDir = path.join(root, 'conformance', 'entities')
+  const ids = new Set()
+  for (const name of fs.readdirSync(caseDir).sort()) {
+    const doc = JSON.parse(fs.readFileSync(path.join(caseDir, name), 'utf8'))
+    const okShape = typeof doc.title === 'string' && Array.isArray(doc.cases) && doc.cases.length > 0 &&
+      doc.cases.every((c) => /^[A-Z]+-\d{2}$/.test(c.id) && typeof c.title === 'string' && (c.expect || Array.isArray(c.steps)))
+    expect(`conformance/entities/${name} has titled cases with ids`, okShape)
+    for (const c of doc.cases || []) {
+      expect(`conformance id ${c.id} is unique`, !ids.has(c.id))
+      ids.add(c.id)
+    }
+    if (doc.definition) expect(`conformance/entities/${name} definition follows the registry schema`, validateRegistry(withEntity(doc.definition)), JSON.stringify(validateRegistry.errors))
+    if (doc.patternDefinition) expect(`conformance/entities/${name} patternDefinition follows the registry schema`, validateRegistry(withEntity(doc.patternDefinition)), JSON.stringify(validateRegistry.errors))
+  }
 }
 
 process.exitCode = failures ? 1 : 0
