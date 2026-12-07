@@ -11,6 +11,7 @@ Machine-readable parts:
 
 - **A site's `_config/` folder is public.** It is cloned with the site, committed and copied by static builds. It holds the portable site definition: regions, templates, theme settings.
 - **Secrets, plugin enablement and private records never go in a site folder.** They live in the HAXcms-level `_config/`, keyed by site UUID where they belong to one site, so a rename cannot orphan them and a clone cannot carry them.
+- **Public means safe to publish, not served raw.** A HAXcms server still answers 404 for any request path with a `_config` segment, because in single-site mode the HAXcms-level `_config` can sit under the served root. Readers get site config through rendered pages (regions are stamped in by SSR) and the site API. A static build copies the site `_config/` as is.
 - **One function decides where data lives.** The storage resolver is the only code that turns a scope into a folder. Features never build these paths themselves.
 
 ## Scopes
