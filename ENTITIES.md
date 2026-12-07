@@ -90,6 +90,24 @@ Every `save` and `update` checks the document before anything is written; a refu
 
 One document per plugin means enabling one plugin never rewrites another's record, and every write is atomic and inside a write lock. Non-secret plugin settings go in the same scope. Secrets stay with the API keys. A plugin's data that is portable and publishable is the only plugin data that goes in the site `_config/`.
 
+A record has this shape, and the entity's `valueSchema` refuses any other ([haxtheweb/issues#3465](https://github.com/haxtheweb/issues/issues/3465); the plugin spec's `schema/plugin-record.schema.json`):
+
+```json
+{
+  "enabled": true,
+  "version": "26.11.1",
+  "enabledAt": "2026-11-16T21:00:00.000Z",
+  "by": "btopro",
+  "settings": { "question": "Which era next?" }
+}
+```
+
+- `enabled`: `true` when the plugin is on in that scope; `false` once it was turned off. Its `settings` stay, so enabling it again finds them. A record with no `enabled: true` is not enabled.
+- `version`, `enabledAt`, `by`: what core recorded on the last enable.
+- `settings`: the plugin's non-secret settings for that scope. Secret fields are never in a record; they keep their own owner-only file (`plugins/secrets/<id>.json` at system scope, `plugins/<id>.secrets.json` under the site's `siteData` folder), which is not a key because it is not a machine name.
+
+The deployment's plugin policy, which plugins are locked on and which are blocked, is not a record: it is `<systemConfig>/plugins/plugins.yaml`, beside the system records, written by the deployment and only read by core. Nothing else in `plugins/` is a key either: only `<machine-name>.json` files are records, so a dot file kept there (haxcms-php's anonymous call counts, `.rate.json`) is never listed as a plugin.
+
 ## Private site data belongs to one site folder
 
 `siteData/<siteUuid>/` is keyed by the id in `site.json`, and that id is public and authored. An id alone is therefore never enough to reach private data.
