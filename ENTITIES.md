@@ -44,7 +44,7 @@ Machine-readable parts:
 | `datastore` | yes | Files and their `files.json` records (the `file` entity). |
 | `config` | yes | One JSON document per key (CMI). |
 | `jos.items` | no (for now) | Pages in `site.json`. |
-| `jos.index` | yes (Phase 3) | A JSON Outline Schema index in `<scope>/entities/<type>s.json` whose items point by `location` to one file each, relative to the scope folder. Regions and templates. |
+| `jos.index` | yes | A JSON Outline Schema index in `<scope>/entities/<type>s.json` whose items point by `location` to one HTML file each, relative to the scope folder. Regions and templates. See [JOS index entities](#jos-index-entities-storagetype-josindex). |
 | `jos` | no | A `site.json` manifest (the `site` entity). |
 | `webcomponent`, `file` | no | Theme and skeleton listings. |
 
@@ -58,7 +58,68 @@ Machine-readable parts:
 - `item`: one site's pages; `load` takes an id or a slug;
 - `system`: one record, `{ name: "haxcms", backend, version }`, never configuration, keys or paths.
 
-`GET /system/api/v1/entities/{type}` lists the records of an enabled type whose default scope is `system`, and `GET /system/api/v1/entities/{type}/{key}` loads one. Secret and internal entities, and site-level types (`item`, `file`, which have their own site routes), answer 404. Filters and the site-side `/x/api/v1/entities/{type}` come with the query API in Phase 3.
+`GET /system/api/v1/entities/{type}` lists the records of an enabled type whose default scope is `system`, and `GET /system/api/v1/entities/{type}/{key}` loads one. Secret and internal entities, and site-level types (`item`, `file`, which have their own site routes), answer 404. The site-side `/x/api/v1/entities/{type}` routes, which take the [query](#querying-a-list), come next ([haxtheweb/issues#3055](https://github.com/haxtheweb/issues/issues/3055)).
+
+## JOS index entities (`storage.type: jos.index`)
+
+Regions ([haxtheweb/issues#3408](https://github.com/haxtheweb/issues/issues/3408)) and templates ([haxtheweb/issues#3052](https://github.com/haxtheweb/issues/issues/3052)) are JSON Outline Schema items kept outside `site.json`: an index of items, and one HTML file per item. A page is a JOS item listed in `site.json`, a region one listed in `entities/regions.json`, a template one listed in `entities/templates.json`; the index a record is in decides what it is, so no record carries a type field.
+
+| Entity | Scopes | Index | HTML |
+| --- | --- | --- | --- |
+| `region` | `site` | `<site>/_config/entities/regions.json` | `<site>/_config/regions/<id>.html` |
+| `template` | `site` (this site's), `user` (mine) | `<scope>/entities/templates.json` | `<scope>/templates/<id>.html` |
+
+`storage.location` names the HTML file with `{key}` (`regions/{key}.html`); the index is always `entities/<type>s.json` in the same scope folder. A `jos.index` location never starts with `entities/` and has no segment that starts with a dot, and at `user` scope never starts with `files/`. `storage.scopes` lists the scopes a caller may pick, as for config entities; any other is refused (`scope-not-allowed`).
+
+### The index
+
+```json
+{
+  "items": [
+    {
+      "id": "region-4a1f0c2e-6b0d-4c1e-9a55-2f3e8d7c6b10",
+      "title": "Call us",
+      "location": "regions/region-4a1f0c2e-6b0d-4c1e-9a55-2f3e8d7c6b10.html",
+      "order": 0,
+      "metadata": { "region": "footer", "visibility": "everywhere" }
+    }
+  ]
+}
+```
+
+- Every item has exactly `id`, `title`, `location`, `order` and `metadata`, in that order. Storage sets `location`; a caller never does.
+- The file is written like a config document: JSON, two-space indent, one trailing newline, `/` and non-ASCII characters as they are. A new item goes at the end; an item saved again keeps its place.
+- An index that does not parse, or that is not an object with an `items` list, reads as empty; the next save replaces it. An item in it without a string `id` that is a key is skipped.
+
+### Records
+
+A record is the index item plus `content`, the HTML:
+
+- **`id`** is the key: `^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`, so it can never be a path. Any other id is refused (`unknown-key`). Saving with no `id` makes a new record with `<type>-` and a random UUID, and returns it.
+- **`title`**: a string of 1 to 200 characters. Required.
+- **`order`**: a whole number from 0. Missing means 0.
+- **`metadata`**: an object that follows the document rules for config entities ([What a config document may hold](#what-a-config-document-may-hold)) and the entity's `storage.valueSchema`. Missing means `{}`.
+- **`content`**: a string, at most 1048576 bytes (`content-too-large`). It is sanitized before it is written, by the same code that sanitizes page content in that backend, so a region or template can never hold more than a page can. Missing means `""`.
+- A record with any other field, or a field of the wrong kind, is refused (`invalid-document`). A refused record writes nothing.
+
+### Operations
+
+- **`save(record, { scope })`** writes the HTML, then the index, inside the scope's write lock (the site lock at `site`, the system lock at `user`), and returns the record as stored (sanitized `content`, the `id` it was given, its `location`). **A failed save leaves both files as they were**: the HTML file it was replacing is put back, and a new HTML file is removed.
+- **`load(id, { scope })`** returns the record, or `null`. An index item whose HTML file is missing loads with `content: ""`.
+- **`delete(id, { scope })`** takes the item out of the index, then removes its HTML file, inside the lock. Deleting an id that is not there changes nothing and is not an error. Nothing else is deleted: a region whose page was deleted is held, not removed ([haxtheweb/issues#3408](https://github.com/haxtheweb/issues/issues/3408)).
+- **`list(query, { scope })`** answers the records without `content`, through the shared query (below).
+- Every path goes through `pathIn`, so a link inside a site's `_config/` is never read, listed or written through (`unsafe-path`), and nothing private is written under the site folder.
+
+### Querying a list
+
+`item`, `region` and `template` lists all go through one query, so the same filters mean the same thing on pages, regions and templates. A query is:
+
+- **`filter`**: `{ field: value }` or `{ field: [values] }`. A record matches when, for every field, the field's value (or, for a list field, any of its values) equals one of the values given, compared as text: `true`, `false` and `null` as those words, numbers as JSON writes them. A field is a top-level name (`title`, `order`) or `metadata.<name>`.
+- **`sort`**: one field, `-field` for descending. Two numbers compare as numbers; anything else compares as text, by Unicode code point (never by locale). A missing or `null` value is lower than any other. Records with the same value fall back to the default order: `order`, then `id`, both ascending. Without `sort`, records are in that default order.
+- **`offset`** (from 0) and **`limit`** (1 to 500, 50 when not given).
+- **`fields`**: the fields to return; the primary key is always returned. Without it, every field but `content`.
+
+Only fields the entity lists in `filterableFields`, `sortableFields` and `selectableFields` may be used; any other is refused (`unknown-field`), and so is a bad `offset`, `limit` or `sort` (`invalid-query`). The answer is `{ items, total }`, where `total` counts every match before paging.
 
 ## Config entities (`storage.type: config`)
 
@@ -138,5 +199,7 @@ This first step covers entity writes. Core site writes (saveOutline, page saves)
 - `config.json`: save, load, update, list and delete on a config entity; atomic write; key allowlist; secret file mode; private folder mode; byte format; links in a scope folder; a second site folder with the same id.
 - `document.json`: the document checks (shape, size), every value schema keyword, versions and upgrades.
 - `lock.json`: nesting, timeout, release after an error, locks left behind, the system lock.
+- `jos-index.json`: save, load, list and delete on a `jos.index` entity; the index bytes; generated ids; sanitized content; rollback of a failed save; links in a scope folder; the `user` scope.
+- `query.json`: the shared query (filters, list fields, sort, paging, field selection and refusals), run against plain records in each backend's query function and through `jos.index` and `item` lists.
 
 A backend runs every case. One it cannot pass yet runs as a known bug (skipped, with the case id), the same convention as the fault-injection tests.
