@@ -8,7 +8,7 @@
     "defaultTimeLimitSeconds": 1800,
     "retainSeconds": 86400
   },
-  "notes": "Kinds are scripts: step reports a step (and progress), elapse moves the test clock forward inside the runner, result ends the job with that result, fail throws a job error with that message, crash throws any other error. start creates the job without running it; run runs one job's runner in the test process and returns the job and the id of a queued job it moved to working (next). Every job expectation is a subset of the job as the client sees it.",
+  "notes": "Kinds are scripts: step reports a step (and progress), elapse moves the test clock forward inside the runner, result ends the job with that result, fail throws a job error with that message, crash throws any other error. start creates the job without running it; run runs one job's runner in the test process and returns the job and the ids of queued jobs it moved to working (next); get, list and start return next too. Every job expectation is a subset of the job as the client sees it.",
   "definition": {
     "type": "job",
     "scope": "system",
@@ -642,7 +642,9 @@
             "job": {
               "state": "done"
             },
-            "next": "c"
+            "next": [
+              "c"
+            ]
           }
         },
         {
@@ -822,7 +824,9 @@
               "error": "stalled",
               "finishedAt": "2026-12-08T12:05:01.000Z"
             },
-            "next": "c"
+            "next": [
+              "c"
+            ]
           }
         },
         {
