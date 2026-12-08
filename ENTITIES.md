@@ -69,6 +69,8 @@ Regions ([haxtheweb/issues#3408](https://github.com/haxtheweb/issues/issues/3408
 | `region` | `site` | `<site>/_config/entities/regions.json` | `<site>/_config/regions/<id>.html` |
 | `template` | `site` (this site's), `user` (mine) | `<scope>/entities/templates.json` | `<scope>/templates/<id>.html` |
 
+A template's `metadata` ([haxtheweb/issues#3052](https://github.com/haxtheweb/issues/issues/3052)) may hold `templateType` (`page` for a whole page, `area` for a group of blocks; missing reads as `area`), `description`, `tags`, `designSystem` (the design system active when it was saved, or `null`) and `author`. Nothing else: the editor works out where a template came from by the scope it listed it from, so no record stores its own source.
+
 `storage.location` names the HTML file with `{key}` (`regions/{key}.html`); the index is always `entities/<type>s.json` in the same scope folder. A `jos.index` location never starts with `entities/` and has no segment that starts with a dot, and at `user` scope never starts with `files/`. `storage.scopes` lists the scopes a caller may pick, as for config entities; any other is refused (`scope-not-allowed`).
 
 ### The index
@@ -134,6 +136,7 @@ A site reads and writes the records of its `jos.index` types at `/x/api/v1/entit
 | `DELETE` | `/entities/{type}/{key}` | deletes | 200, `{ type, scope, id }`, also when there was nothing to delete |
 
 - **`?scope=`** picks one of the type's `storage.scopes`; without it, `storage.scope`. Any other is 400 (`scope-not-allowed`). `GET /x/api/v1/entities/template?scope=user` lists the signed-in user's own templates.
+- **A `user` scope that is not per user is refused.** Until a multi-user host (HAXiam) resolves `user` to the signed-in user's own folder ([haxtheweb/issues#2479](https://github.com/haxtheweb/issues/issues/2479)), every user there would share one folder. On such a host the routes answer `?scope=user` with 400 (`scope-not-allowed`) and write nothing, so one person's records never show up as another's. A host with one set of users per install (a self-hosted HAXcms, the desktop app, haxcms-browser) is unaffected. Clients read the refusal as "this scope isn't available here" and offer the others.
 - **The list query** comes from the address: `filter[<field>]=<value>`, `filter[<field>][]=<value>` once per value for any of several, `sort`, `offset`, `limit` and `fields` (names separated by commas). Anything else in the address is not part of the query.
 - **The body** of a `POST` or `PUT` is the record as JSON (`id`, `title`, `order`, `metadata`, `content`). A `site` member is ignored: the address names the site. A body that is not an object, or with any other field, is 400 (`invalid-document`). On `PUT` the record takes its `id` from the address; an `id` in the body that differs is 400 (`invalid-document`).
 - **A `{key}` that is not an id** is 404 on `GET` and `DELETE` and 400 (`unknown-key`) on `PUT`.
