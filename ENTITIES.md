@@ -123,7 +123,10 @@ Only fields the entity lists in `filterableFields`, `sortableFields` and `select
 
 ### Routes
 
-A site reads and writes the records of its `jos.index` types at `/x/api/v1/entities/{type}` and `/x/api/v1/entities/{type}/{key}`. A type is served when it is enabled, its storage is `jos.index` and enabled, it is not secret, and its `auth` is not `internal`; any other type answers 404. Every one of these routes, reads included, needs a signed-in caller with this site's `X-HAXCMS-Site-Token` (`authenticated-site`): the routes serve editors, and a region or template reaches visitors only through what the site renders.
+A site reads and writes the records of its `jos.index` types at `/x/api/v1/entities/{type}` and `/x/api/v1/entities/{type}/{key}`. A type is served when it is enabled, its storage is `jos.index` and enabled, it is not secret, and its `auth` is not `internal`; any other type answers 404. Writes, and reads at any scope other than `site`, need a signed-in caller with this site's `X-HAXCMS-Site-Token` (`authenticated-site`). Reads at `site` scope are open to anyone: a site's `_config/` is public and published ([Site `_config`](#scopes)), so these are the same records a static host serves as files. A HAXcms server never serves `_config/` as files, so on a live server these routes are how the front end, and visitors, read them.
+
+- **An anonymous caller** may `GET` the list or one record at `site` scope only. `?scope=` naming any other scope is 401; so is `POST`, `PUT` and `DELETE`. Its answers are the same as a signed-in caller's.
+- **A signed-in caller** must send a valid `X-HAXCMS-Site-Token` for this site on every method, reads included; one without it, or with a token for another user or site, is 403.
 
 | Method | Path | Does | Answers |
 | --- | --- | --- | --- |
@@ -137,7 +140,7 @@ A site reads and writes the records of its `jos.index` types at `/x/api/v1/entit
 - **The list query** comes from the address: `filter[<field>]=<value>`, `filter[<field>][]=<value>` once per value for any of several, `sort`, `offset`, `limit` and `fields` (names separated by commas). Anything else in the address is not part of the query.
 - **The body** of a `POST` or `PUT` is the record as JSON (`id`, `title`, `order`, `metadata`, `content`). A `site` member is ignored: the address names the site. A body that is not an object, or with any other field, is 400 (`invalid-document`). On `PUT` the record takes its `id` from the address; an `id` in the body that differs is 400 (`invalid-document`).
 - **A `{key}` that is not an id** is 404 on `GET` and `DELETE` and 400 (`unknown-key`) on `PUT`.
-- **Refusals** answer `{ status, data: { message, reason } }`, with the refusal's code as `reason` (`data.code` is kept for the shared API message codes): 400 for `invalid-document`, `unknown-key`, `scope-not-allowed`, `unknown-field` and `invalid-query`; 413 for `content-too-large`; 409 for `key-exists`; 503 with `Retry-After` for `site-locked` and `system-locked`. Anything else is 500 with a fixed message, so no path or internal detail reaches the caller.
+- **Refusals** answer `{ status, data: { message, reason } }`, with the refusal's code as `reason` (`data.code` is kept for the shared API message codes): 401 for `sign-in-required`; 400 for `invalid-document`, `unknown-key`, `scope-not-allowed`, `unknown-field` and `invalid-query`; 413 for `content-too-large`; 409 for `key-exists`; 503 with `Retry-After` for `site-locked` and `system-locked`. Anything else is 500 with a fixed message, so no path or internal detail reaches the caller.
 - Both backends answer through one function shared by the route and the conformance cases (`routes.json`), so the cases check the answers the routes give.
 
 ### Regions on a page
@@ -155,7 +158,7 @@ Each record is drawn as the light DOM of its `site-region`, in that order, one w
 <div class="site-region-wrapper" part="site-region-wrapper-footerPrimary" data-region-entity="<id>">…the record's content…</div>
 ```
 
-- **The front end** (`site-region`) reads `_config/entities/regions.json` and the HTML files next to it, which are public site files, so the same works on a live server and on a static host, signed in or not. It sanitizes content before it inserts it, as it does page content.
+- **The front end** (`site-region`) reads the records from the site API on a live server (`GET /x/api/v1/entities/region`, then each record with its content), signed in or not, and from `_config/entities/regions.json` and the HTML files next to it on a static host. It sanitizes content before it inserts it, as it does page content.
 - **A drawn page** ([haxtheweb/issues#3431](https://github.com/haxtheweb/issues/issues/3431)) has the wrappers stamped into every `<site-region name="...">` in the theme's drawn shadow root, so region content is in the HTML at first paint with no request. The tag gets `data-haxcms-ssr`. When the front end resolves the same ids in the same order, it keeps the stamped wrappers; otherwise it replaces them.
 - Region records are never pages: they are not in the menu, the sitemap, the search index, RSS or `llms.txt`.
 
