@@ -58,7 +58,7 @@ Machine-readable parts:
 - `item`: one site's pages; `load` takes an id or a slug;
 - `system`: one record, `{ name: "haxcms", backend, version }`, never configuration, keys or paths.
 
-`GET /system/api/v1/entities/{type}` lists the records of an enabled type whose default scope is `system`, and `GET /system/api/v1/entities/{type}/{key}` loads one. Secret and internal entities, and site-level types (`item`, `file`, which have their own site routes), answer 404. The site-side `/x/api/v1/entities/{type}` routes, which take the [query](#querying-a-list), come next ([haxtheweb/issues#3055](https://github.com/haxtheweb/issues/issues/3055)).
+`GET /system/api/v1/entities/{type}` lists the records of an enabled type whose default scope is `system`, and `GET /system/api/v1/entities/{type}/{key}` loads one. Secret and internal entities, and site-level types (`item`, `file`, which have their own site routes), answer 404. The site-side `/x/api/v1/entities/{type}` routes read and write `jos.index` records ([Routes](#routes)).
 
 ## JOS index entities (`storage.type: jos.index`)
 
@@ -104,7 +104,7 @@ A record is the index item plus `content`, the HTML:
 
 ### Operations
 
-- **`save(record, { scope })`** writes the HTML, then the index, inside the scope's write lock (the site lock at `site`, the system lock at `user`), and returns the record as stored (sanitized `content`, the `id` it was given, its `location`). **A failed save leaves both files as they were**: the HTML file it was replacing is put back, and a new HTML file is removed.
+- **`save(record, { scope })`** writes the HTML, then the index, inside the scope's write lock (the site lock at `site`, the system lock at `user`), and returns the record as stored (sanitized `content`, the `id` it was given, its `location`). **A failed save leaves both files as they were**: the HTML file it was replacing is put back, and a new HTML file is removed. With `create: true` it only adds: an `id` already in the index is refused (`key-exists`), checked inside the lock, and nothing is written.
 - **`load(id, { scope })`** returns the record, or `null`. An index item whose HTML file is missing loads with `content: ""`.
 - **`delete(id, { scope })`** takes the item out of the index, then removes its HTML file, inside the lock. Deleting an id that is not there changes nothing and is not an error. Nothing else is deleted: a region whose page was deleted is held, not removed ([haxtheweb/issues#3408](https://github.com/haxtheweb/issues/issues/3408)).
 - **`list(query, { scope })`** answers the records without `content`, through the shared query (below).
@@ -120,6 +120,25 @@ A record is the index item plus `content`, the HTML:
 - **`fields`**: the fields to return; the primary key is always returned. Without it, every field but `content`.
 
 Only fields the entity lists in `filterableFields`, `sortableFields` and `selectableFields` may be used; any other is refused (`unknown-field`), and so is a bad `offset`, `limit` or `sort` (`invalid-query`). The answer is `{ items, total }`, where `total` counts every match before paging.
+
+### Routes
+
+A site reads and writes the records of its `jos.index` types at `/x/api/v1/entities/{type}` and `/x/api/v1/entities/{type}/{key}`. A type is served when it is enabled, its storage is `jos.index` and enabled, it is not secret, and its `auth` is not `internal`; any other type answers 404. Every one of these routes, reads included, needs a signed-in caller with this site's `X-HAXCMS-Site-Token` (`authenticated-site`): the routes serve editors, and a region or template reaches visitors only through what the site renders.
+
+| Method | Path | Does | Answers |
+| --- | --- | --- | --- |
+| `GET` | `/entities/{type}` | lists through the [query](#querying-a-list) | 200, `{ type, scope, total, items }` |
+| `POST` | `/entities/{type}` | saves a new record (`create: true`) | 201, the record as stored; 409 `key-exists` when its `id` is taken |
+| `GET` | `/entities/{type}/{key}` | loads | 200, the record with `content`; 404 when there is none |
+| `PUT` | `/entities/{type}/{key}` | saves the record at `key`, new or replaced | 200, the record as stored |
+| `DELETE` | `/entities/{type}/{key}` | deletes | 200, `{ type, scope, id }`, also when there was nothing to delete |
+
+- **`?scope=`** picks one of the type's `storage.scopes`; without it, `storage.scope`. Any other is 400 (`scope-not-allowed`). `GET /x/api/v1/entities/template?scope=user` lists the signed-in user's own templates.
+- **The list query** comes from the address: `filter[<field>]=<value>`, `filter[<field>][]=<value>` once per value for any of several, `sort`, `offset`, `limit` and `fields` (names separated by commas). Anything else in the address is not part of the query.
+- **The body** of a `POST` or `PUT` is the record as JSON (`id`, `title`, `order`, `metadata`, `content`). A `site` member is ignored: the address names the site. A body that is not an object, or with any other field, is 400 (`invalid-document`). On `PUT` the record takes its `id` from the address; an `id` in the body that differs is 400 (`invalid-document`).
+- **A `{key}` that is not an id** is 404 on `GET` and `DELETE` and 400 (`unknown-key`) on `PUT`.
+- **Refusals** answer `{ status, data: { message, reason } }`, with the refusal's code as `reason` (`data.code` is kept for the shared API message codes): 400 for `invalid-document`, `unknown-key`, `scope-not-allowed`, `unknown-field` and `invalid-query`; 413 for `content-too-large`; 409 for `key-exists`; 503 with `Retry-After` for `site-locked` and `system-locked`. Anything else is 500 with a fixed message, so no path or internal detail reaches the caller.
+- Both backends answer through one function shared by the route and the conformance cases (`routes.json`), so the cases check the answers the routes give.
 
 ## Config entities (`storage.type: config`)
 
@@ -200,6 +219,7 @@ This first step covers entity writes. Core site writes (saveOutline, page saves)
 - `document.json`: the document checks (shape, size), every value schema keyword, versions and upgrades.
 - `lock.json`: nesting, timeout, release after an error, locks left behind, the system lock.
 - `jos-index.json`: save, load, list and delete on a `jos.index` entity; the index bytes; generated ids; sanitized content; rollback of a failed save; links in a scope folder; the `user` scope.
+- `routes.json`: the `/x/api/v1/entities/{type}` answers for a `jos.index` type: status codes, bodies, scopes, the address query, refusals and which types are served.
 - `query.json`: the shared query (filters, list fields, sort, paging, field selection and refusals), run against plain records in each backend's query function and through `jos.index` and `item` lists.
 
 A backend runs every case. One it cannot pass yet runs as a known bug (skipped, with the case id), the same convention as the fault-injection tests.
