@@ -140,6 +140,35 @@ A site reads and writes the records of its `jos.index` types at `/x/api/v1/entit
 - **Refusals** answer `{ status, data: { message, reason } }`, with the refusal's code as `reason` (`data.code` is kept for the shared API message codes): 400 for `invalid-document`, `unknown-key`, `scope-not-allowed`, `unknown-field` and `invalid-query`; 413 for `content-too-large`; 409 for `key-exists`; 503 with `Retry-After` for `site-locked` and `system-locked`. Anything else is 500 with a fixed message, so no path or internal detail reaches the caller.
 - Both backends answer through one function shared by the route and the conformance cases (`routes.json`), so the cases check the answers the routes give.
 
+### Regions on a page
+
+A theme marks where regions go with `<site-region name="...">`, using the standard names (`header`, `sidebarFirst`, `sidebarSecond`, `contentTop`, `contentBottom`, `footerPrimary`, `footerSecondary`). Which regions it draws is the theme's choice; a region the theme has no tag for shows nowhere. A region record ([haxtheweb/issues#3408](https://github.com/haxtheweb/issues/issues/3408)) shows on page `P` when all of these hold:
+
+- its `metadata.region` is the tag's `name`;
+- its `metadata.visibility` is `everywhere`; or `page` and its `metadata.page` is `P`'s id; or `pageAndChildren` and its `metadata.page` is `P`'s id or the id of a page above `P` in `site.json` (following `parent`, stopping at a loop).
+
+A record whose visibility is `page` or `pageAndChildren` and whose `metadata.page` is missing, `null` or not the id of a page in `site.json` is an **orphan**: it shows nowhere and is kept until someone re-scopes or deletes it. A page that is not in the outline (the 404 page, search) shows only `everywhere` records. The records in a region show in the default list order: `order`, then `id`.
+
+Each record is drawn as the light DOM of its `site-region`, in that order, one wrapper per record:
+
+```html
+<div class="site-region-wrapper" part="site-region-wrapper-footerPrimary" data-region-entity="<id>">…the record's content…</div>
+```
+
+- **The front end** (`site-region`) reads `_config/entities/regions.json` and the HTML files next to it, which are public site files, so the same works on a live server and on a static host, signed in or not. It sanitizes content before it inserts it, as it does page content.
+- **A drawn page** ([haxtheweb/issues#3431](https://github.com/haxtheweb/issues/issues/3431)) has the wrappers stamped into every `<site-region name="...">` in the theme's drawn shadow root, so region content is in the HTML at first paint with no request. The tag gets `data-haxcms-ssr`. When the front end resolves the same ids in the same order, it keeps the stamped wrappers; otherwise it replaces them.
+- Region records are never pages: they are not in the menu, the sitemap, the search index, RSS or `llms.txt`.
+
+### Moving page-based regions to region records
+
+Sites made before region records put whole pages into regions: `site.json` `metadata.theme.regions` maps a region name to page ids, and those pages render in the region and are left out of `llms.txt`, static pages and the site's public tools. A site with page-based regions is moved over **inside the site write lock, before the first site API write** that reaches it, and by nothing else; a site with an empty or missing map is never touched. For each region name in the map, in order, and each page id under it (a string, or the values of an object or list), in order:
+
+- a page id that is not a page in `site.json` is skipped;
+- a region record is saved with `id` `region-` plus the first 32 hex digits of the SHA-256 of `<name>`, a newline and `<page id>` (so a second run writes the same record), `title` the page's title (its first 200 characters; the region name when it is empty), `order` its place in that region's list (from 0), `metadata` `{ "region": <name>, "visibility": "everywhere", "page": null }` and `content` the page's HTML;
+- the page stays in `site.json` and keeps its content, and is set `metadata.published: false` and `metadata.hideInMenu: true`, because once the map is gone nothing else keeps it out of the menu and the published site.
+
+Then `metadata.theme.regions` is set to `{}` and `site.json` is saved. A name that is not a string of 1 to 64 characters is dropped from the map with nothing saved for it. If any record cannot be saved, nothing in `site.json` changes, so the next write tries again.
+
 ## Config entities (`storage.type: config`)
 
 A config entity is a small document identified by a key, stored at `storage.location` under its scope's folder, with `{key}` replaced: for `media` at system scope with `location: settings/{key}.json`, `<systemConfig>/settings/media.json`. That is the file HAXcms already used, so moving a setting onto the config entity changes nothing on disk.
@@ -220,6 +249,7 @@ This first step covers entity writes. Core site writes (saveOutline, page saves)
 - `lock.json`: nesting, timeout, release after an error, locks left behind, the system lock.
 - `jos-index.json`: save, load, list and delete on a `jos.index` entity; the index bytes; generated ids; sanitized content; rollback of a failed save; links in a scope folder; the `user` scope.
 - `routes.json`: the `/x/api/v1/entities/{type}` answers for a `jos.index` type: status codes, bodies, scopes, the address query, refusals and which types are served.
+- `regions.json`: which region records a page shows (names, the three visibilities, the parent chain, loops, orphans, order) and moving page-based regions to records.
 - `query.json`: the shared query (filters, list fields, sort, paging, field selection and refusals), run against plain records in each backend's query function and through `jos.index` and `item` lists.
 
 A backend runs every case. One it cannot pass yet runs as a known bug (skipped, with the case id), the same convention as the fault-injection tests.
