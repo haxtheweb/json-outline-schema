@@ -14,12 +14,8 @@
     "scope": "system",
     "description": "Long-running work started by a route (site download, export, Waypoint beam), one document per job, private to the person who started it",
     "primaryKey": "id",
-    "uniqueKeys": [
-      "id"
-    ],
-    "requiredFields": [
-      "id"
-    ],
+    "uniqueKeys": ["id"],
+    "requiredFields": ["id"],
     "storage": {
       "type": "config",
       "enabled": true,
@@ -29,12 +25,7 @@
       "valueSchema": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "kind",
-          "owner",
-          "state",
-          "createdAt"
-        ],
+        "required": ["kind", "owner", "state", "createdAt"],
         "properties": {
           "kind": {
             "type": "string",
@@ -47,13 +38,7 @@
             "maxLength": 256
           },
           "state": {
-            "enum": [
-              "queued",
-              "working",
-              "done",
-              "failed",
-              "cancelled"
-            ]
+            "enum": ["queued", "working", "done", "failed", "cancelled"]
           },
           "steps": {
             "type": "array",
@@ -65,17 +50,11 @@
             }
           },
           "step": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "maxLength": 64
           },
           "progress": {
-            "type": [
-              "object",
-              "null"
-            ],
+            "type": ["object", "null"],
             "additionalProperties": false,
             "properties": {
               "done": {
@@ -83,10 +62,7 @@
                 "minimum": 0
               },
               "total": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
+                "type": ["integer", "null"],
                 "minimum": 1
               }
             }
@@ -95,16 +71,10 @@
             "type": "object"
           },
           "result": {
-            "type": [
-              "object",
-              "null"
-            ]
+            "type": ["object", "null"]
           },
           "error": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "maxLength": 500
           },
           "cancelRequested": {
@@ -120,51 +90,29 @@
             "maxLength": 64
           },
           "startedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "maxLength": 64
           },
           "heartbeatAt": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "maxLength": 64
           },
           "finishedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "maxLength": 64
           }
         }
       }
     },
-    "supportedOperations": [
-      "load",
-      "list",
-      "save",
-      "delete"
-    ],
-    "endpoints": [
-      "/system/api/v1/jobs",
-      "/system/api/v1/jobs/{jobId}"
-    ],
-    "formats": [
-      "json"
-    ],
+    "supportedOperations": ["load", "list", "save", "delete"],
+    "endpoints": ["/system/api/v1/jobs", "/system/api/v1/jobs/{jobId}"],
+    "formats": ["json"],
     "auth": "authenticated",
     "enabled": true
   },
   "kinds": {
     "export": {
-      "steps": [
-        "collect",
-        "zip"
-      ],
+      "steps": ["collect", "zip"],
       "timeLimitSeconds": 600,
       "script": [
         {
@@ -192,9 +140,7 @@
       ]
     },
     "refused": {
-      "steps": [
-        "collect"
-      ],
+      "steps": ["collect"],
       "script": [
         {
           "step": "collect"
@@ -205,9 +151,7 @@
       ]
     },
     "crashes": {
-      "steps": [
-        "collect"
-      ],
+      "steps": ["collect"],
       "script": [
         {
           "step": "collect"
@@ -218,10 +162,7 @@
       ]
     },
     "slow": {
-      "steps": [
-        "collect",
-        "zip"
-      ],
+      "steps": ["collect", "zip"],
       "timeLimitSeconds": 60,
       "script": [
         {
@@ -239,9 +180,7 @@
       ]
     },
     "wanders": {
-      "steps": [
-        "collect"
-      ],
+      "steps": ["collect"],
       "script": [
         {
           "step": "somewhere-else"
@@ -282,10 +221,7 @@
             "job": {
               "kind": "export",
               "state": "working",
-              "steps": [
-                "collect",
-                "zip"
-              ],
+              "steps": ["collect", "zip"],
               "step": null,
               "progress": null,
               "result": null,
@@ -305,10 +241,7 @@
               "kind": "export",
               "owner": "ada",
               "state": "working",
-              "steps": [
-                "collect",
-                "zip"
-              ],
+              "steps": ["collect", "zip"],
               "step": null,
               "progress": null,
               "input": {
@@ -574,10 +507,7 @@
           "op": "list",
           "owner": "ada",
           "expect": {
-            "jobs": [
-              "b",
-              "a"
-            ]
+            "jobs": ["b", "a"]
           }
         }
       ]
@@ -642,9 +572,7 @@
             "job": {
               "state": "done"
             },
-            "next": [
-              "c"
-            ]
+            "next": ["c"]
           }
         },
         {
@@ -824,9 +752,7 @@
               "error": "stalled",
               "finishedAt": "2026-12-08T12:05:01.000Z"
             },
-            "next": [
-              "c"
-            ]
+            "next": ["c"]
           }
         },
         {
@@ -958,9 +884,7 @@
           "op": "list",
           "owner": "ada",
           "expect": {
-            "jobs": [
-              "a"
-            ]
+            "jobs": ["a"]
           }
         },
         {
