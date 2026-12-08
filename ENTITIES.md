@@ -279,6 +279,46 @@ The routes are the same in both backends ([`system-spec.yaml`](https://github.co
 
 Starting a job is not a route of its own: the route that does the work (site download first) starts it. A job as the client sees it is the record without `owner`, `input` and `heartbeatAt`, plus its `id`.
 
+## Lineage (the `lineage` entity)
+
+A site made from a remixed Kit carries its **lineage**: where each version it was built on came from, who made it and under which license ([haxtheweb/issues#2743](https://github.com/haxtheweb/issues/issues/2743); the lineage format is [kit-schema's](https://github.com/haxtheweb/kit-schema/blob/main/SPEC.md#lineage)). Keeping it, and the attribution notice built from it, is core: a remix that lands on a HAXcms without the remix plugin still keeps its attribution.
+
+`lineage` is a config entity at `site` scope with one key, `lineage`, at `{key}.json`: `<site>/_config/lineage.json`. It is public, so it is cloned, exported and published with the site.
+
+```json
+{
+  "entries": [
+    {
+      "title": "Intro to the Web",
+      "source": "https://course.example.edu/intro-to-the-web/",
+      "author": { "name": "Example University", "url": "https://example.edu/" },
+      "license": { "id": "CC-BY-SA-4.0", "url": "https://creativecommons.org/licenses/by-sa/4.0/" },
+      "modified": false,
+      "date": "2026-09-01"
+    }
+  ]
+}
+```
+
+- **The document** is `{ "entries": [...] }`, because a config document is an object. `entries` is a kit-schema lineage: 1 to 100 entries, oldest first, the last one the site this one was made from.
+- **Checked before it is written.** Beyond the value schema, a save is refused (`invalid-lineage`) unless every address (`source`, `license.url`, any `author.url`, `assembledBy.url`, `generator.url`, `kit.supplier`) is an `http` or `https` URL, `license.id` matches `^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$`, `date` is `YYYY-MM-DD`, the first entry has `modified: false`, and no entry follows one whose license allows no derivatives (an id with an `ND` part, `(^|-)ND(-|$)`, ignoring case).
+- **Written on import.** The Workbench writes it once, when it makes a site from an offer that carried a lineage. Nothing in HAXcms edits it afterwards; clone, export and static builds copy it with the rest of `_config/`.
+- **Remixing is refused** (`license-forbids-remix`) when the offered lineage's last license allows no derivatives, before the payload is taken.
+- **ShareAlike** is communicated, not enforced: a lineage is ShareAlike when any entry's license id has an `SA` part (`(^|-)SA(-|$)`, ignoring case). The Workbench says so when asking the person, and again when they change the site's license or publish it.
+- **Read** at `GET /x/api/v1/lineage`, open to anyone like the site's other public config: `{ entries }`, with `entries: []` when the site has no lineage.
+
+### The attribution notice
+
+Every drawn page of a site with a lineage carries this notice, built only from the stored entries, with every text and attribute escaped (`&`, `<`, `>`, `"`):
+
+```html
+<aside class="haxcms-attribution" data-haxcms-attribution aria-label="Attribution"><p>This site is a remix of:</p><ul><li><a href="SOURCE">TITLE</a> by AUTHOR, <a href="LICENSE_URL" rel="license">LICENSE_ID</a>, changed</li></ul></aside>
+```
+
+- One `<li>` per entry, oldest first. `AUTHOR` is `<a href="AUTHOR_URL">AUTHOR_NAME</a>` when the author has a `url`, otherwise the name. `, changed` is there only when the entry's `modified` is true.
+- It is **stamped, not a region record**, so it cannot be deleted or edited away: as the last child of the drawn theme's `<site-region name="footerPrimary">` (after its records), or, when the theme draws no `footerPrimary`, just before `</body>`.
+- Live servers do not stamp regions; there `site-region` reads `GET /x/api/v1/lineage` and adds the same markup. Static builds (both backends' static pages and `site:build-static` in create) stamp it into the files. The site status page shows it too.
+
 ## Private site data belongs to one site folder
 
 `siteData/<siteUuid>/` is keyed by the id in `site.json`, and that id is public and authored. An id alone is therefore never enough to reach private data.
@@ -313,6 +353,7 @@ This first step covers entity writes. Core site writes (saveOutline, page saves)
 - `routes.json`: the `/x/api/v1/entities/{type}` answers for a `jos.index` type: status codes, bodies, scopes, the address query, refusals and which types are served.
 - `regions.json`: which region records a page shows (names, the three visibilities, the parent chain, loops, orphans, order) and moving page-based regions to records.
 - `jobs.json`: starting, running, failing, cancelling and reading jobs; the per-owner limit; stalls, time limits and retention. The cases describe a kind's runner as a script of step reports, so both backends run the same jobs.
+- `lineage.json`: the lineage document checks, remix refusal, ShareAlike, and the attribution notice markup (exact bytes).
 - `query.json`: the shared query (filters, list fields, sort, paging, field selection and refusals), run against plain records in each backend's query function and through `jos.index` and `item` lists.
 
 A backend runs every case. One it cannot pass yet runs as a known bug (skipped, with the case id), the same convention as the fault-injection tests.
