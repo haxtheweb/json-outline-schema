@@ -317,7 +317,7 @@ Every drawn page of a site with a lineage carries this notice, built only from t
 
 - One `<li>` per entry, oldest first. `AUTHOR` is `<a href="AUTHOR_URL">AUTHOR_NAME</a>` when the author has a `url`, otherwise the name. `, changed` is there only when the entry's `modified` is true.
 - It is **stamped, not a region record**, so it cannot be deleted or edited away: as the last child of the drawn theme's `<site-region name="footerPrimary">` (after its records), or, when the theme draws no `footerPrimary`, just before `</body>`.
-- Live servers do not stamp regions; there `site-region` reads `GET /x/api/v1/lineage` and adds the same markup. Static builds (both backends' static pages and `site:build-static` in create) stamp it into the files. The site status page shows it too.
+- Live servers do not stamp regions; there `site-region` reads `GET /x/api/v1/lineage` (a static host: `_config/lineage.json`) and adds the same markup, only when the page has no `[data-haxcms-attribution]` element yet, so a stamped page never shows it twice. Static builds (both backends' static pages and `site:build-static` in create) stamp it into the files. The site status page shows it too.
 
 ## Private site data belongs to one site folder
 
