@@ -73,7 +73,7 @@ Regions ([haxtheweb/issues#3408](https://github.com/haxtheweb/issues/issues/3408
 | `region` | `site` | `<site>/_config/entities/regions.json` | `<site>/_config/regions/<id>.html` |
 | `template` | `site` (this site's), `user` (mine) | `<scope>/entities/templates.json` | `<scope>/templates/<id>.html` |
 
-A template's `metadata` ([haxtheweb/issues#3052](https://github.com/haxtheweb/issues/issues/3052)) may hold `templateType` (`page` for a whole page, `area` for a group of blocks; missing reads as `area`), `description`, `tags`, `designSystem` (the design system active when it was saved, or `null`) and `author`. Nothing else: the editor works out where a template came from by the scope it listed it from, so no record stores its own source.
+A template's `metadata` ([haxtheweb/issues#3052](https://github.com/haxtheweb/issues/issues/3052)) may hold `templateType` (`page` for a whole page, `area` for a group of blocks; missing reads as `area`), `description`, `tags`, `designSystem` (the design system active when it was saved, or `null`), `author`, and `files`, the list of files it carries, which only the backend writes ([Templates carry the files they use](#templates-carry-the-files-they-use)). Nothing else: the editor works out where a template came from by the scope it listed it from, so no record stores its own source.
 
 `storage.location` names the HTML file with `{key}` (`regions/{key}.html`); the index is always `entities/<type>s.json` in the same scope folder. A `jos.index` location never starts with `entities/` and has no segment that starts with a dot, and at `user` scope never starts with `files/`. `storage.scopes` lists the scopes a caller may pick, as for config entities; any other is refused (`scope-not-allowed`).
 
@@ -178,6 +178,16 @@ Sites made before region records put whole pages into regions: `site.json` `meta
 - the page stays in `site.json` and keeps its content, and is set `metadata.published: false` and `metadata.hideInMenu: true`, because once the map is gone nothing else keeps it out of the menu and the published site.
 
 Then `metadata.theme.regions` is set to `{}` and `site.json` is saved. A name that is not a string of 1 to 64 characters is dropped from the map with nothing saved for it. If any record cannot be saved, nothing in `site.json` changes, so the next write tries again.
+
+### Templates carry the files they use
+
+A template that shows a site's images or links its PDFs can carry copies of those files, so inserting it into another site brings them along ([haxtheweb/issues#3499](https://github.com/haxtheweb/issues/issues/3499)).
+
+- **Which files.** Every `files/<path>` (or `./files/<path>`) the template's HTML names in an attribute value, a whole value or one `srcset` candidate, that is a regular file inside this site's `files/` folder. A name with a `..` segment, an absolute path, a link or a folder is never read, and a name that isn't a file there is skipped.
+- **Carry them: `POST /x/api/v1/templates/{id}/files`** (`carryTemplateFiles`, `?scope=` as for the entity routes, authenticated-site). Copies those files from this site into `<scope>/templates/<id>.files/<path under files/>`, replacing what the template carried before, and sets its `metadata.files` to `[{ "path": "files/<path>", "size": <bytes> }]` in the order the HTML names them. At most 50 files (`too-many-files`, 400) and 25 MB together (`files-too-large`, 413); when refused nothing is copied and what it carried stays. 404 for a template that doesn't exist. Answers `{ type: "template", scope, id, files }`.
+- **Use one: `POST /x/api/v1/templates/{id}/use`** (`useTemplate`, `?scope=`, authenticated-site). Puts each carried file into this site's `files/` at its path; when a different file is already there it goes to the first free `<name>-2.<ext>`, `<name>-3.<ext>`, and a file with the same bytes is used as it is. Answers `{ content, files: [{ "from": "files/<path>", "to": "files/<path>", "copied": true|false }] }`, with every reference to a file that moved rewritten to where it went. A template that carries no files answers its content as stored and `files: []`, and writes nothing.
+- **Kept with the record.** Deleting a template removes its `.files` folder. `metadata.files` is written only by `carryTemplateFiles`: a create starts without it and a save keeps the stored list, whatever the body sends.
+- A `site`-scope template's files are in the site's public `_config`, so they are cloned and published with it, as the files it names already are. Kits and site zip imports carry a template's HTML, not its files.
 
 ## Config entities (`storage.type: config`)
 
