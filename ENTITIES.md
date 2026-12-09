@@ -23,7 +23,11 @@ Machine-readable parts:
 | `system` | `<systemConfig>` | no | n/a | never |
 | `user` | `<systemConfig>/user` | no | n/a | never |
 
-`<systemConfig>` is the HAXcms-level `_config` folder: `<HAXCMS_ROOT>/_config` for a multi-site install, and the discovered config folder (for example `~/.haxcmsconfig`) for haxcms-nodejs serving a single site. haxcms-browser and haxcms-desktop give it their own saved location. `user` is one folder today (single-user installs and desktop are one user); HAXiam resolves it per user later without changing callers. Its `files/` subfolder already holds the user's public uploads (HAXcms serves `_config/user/files/`), so entity storage at `user` scope never uses a location under `files/`.
+`<systemConfig>` is the HAXcms-level `_config` folder: `<HAXCMS_ROOT>/_config` for a multi-site install, and the discovered config folder (for example `~/.haxcmsconfig`) for haxcms-nodejs serving a single site. haxcms-browser and haxcms-desktop give it their own saved location.
+
+**A site's own `_config` is never `<systemConfig>`.** A `_config` folder that sits beside a `site.json` belongs to that site and is public, even when it holds the `.isHAXcmsConfig` marker (a cloned or imported site can carry one). Config discovery skips it and keeps looking, so a standalone site (haxcms-nodejs or the `hax` CLI started inside the site folder, with no HAXcms root above it) uses the home directory's `~/.haxcmsconfig`, and a site under a HAXcms root uses the root's `_config`. Otherwise starting HAXcms in a site would write the seeded admin credentials into the site, and every private scope would be refused. haxcms-php never discovers config from the working folder: a site's `config.php` bootstraps from the HAXcms root by a fixed path.
+
+`user` is one folder today (single-user installs and desktop are one user); HAXiam resolves it per user later without changing callers. Its `files/` subfolder already holds the user's public uploads (HAXcms serves `_config/user/files/`), so entity storage at `user` scope never uses a location under `files/`.
 
 `<siteUuid>` is the site's `site.json` `id`. It must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`; anything else is refused (`invalid-site-uuid`), so it can never name a folder outside `siteData/`.
 
@@ -33,7 +37,7 @@ Machine-readable parts:
 
 - `site` and `siteData` need a site; without one the call is refused (`site-required`).
 - An unknown scope is refused (`unknown-scope`).
-- **Invariant:** a private scope (`siteData`, `system`, `user`) never resolves to a folder inside the site folder. The resolver compares real paths and refuses (`private-inside-site`) when the system config folder sits inside the site, which can happen when a standalone site's config was discovered from its own folder. Nothing private is then ever written under `<site>/`.
+- **Invariant:** a private scope (`siteData`, `system`, `user`) never resolves to a folder inside the site folder. The resolver compares real paths and refuses (`private-inside-site`) when the system config folder sits inside the site, which discovery is built to prevent (above) and the resolver still refuses if it happens. Nothing private is then ever written under `<site>/`.
 - The resolver creates nothing. Storage creates the folders it writes to. A folder made for a private scope is made for the owner only (mode `0700` where the platform has modes).
 - **Invariant: a path under the site scope stays in the site.** `pathIn(scope, relativePath, { site })` is the only way storage turns a location into a file. A location is a plain relative path (no empty, `.` or `..` segment); anything else is refused (`unsafe-path`). At `site` scope it also refuses (`unsafe-path`) when the site's `_config`, any folder under it on the way to the file, or the file itself is a symbolic link. A site folder arrives from a clone, an import or an upload, so nothing in it is trusted to point where its name says: a link in a site's `_config/` can never make a read return a private file or a write land outside the site. The private scopes belong to whoever runs HAXcms; links there are theirs to make.
 
