@@ -115,66 +115,39 @@
         "valueSchema": {
           "type": "object",
           "additionalProperties": false,
-          "required": [
-            "values"
-          ],
+          "required": ["values"],
           "properties": {
             "values": {
               "type": "object",
               "additionalProperties": false,
               "properties": {
                 "tagline": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
+                  "type": ["string", "null"],
                   "maxLength": 2000
                 },
                 "intro": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
+                  "type": ["string", "null"],
                   "maxLength": 10000
                 },
                 "counter": {
-                  "type": [
-                    "boolean",
-                    "null"
-                  ]
+                  "type": ["boolean", "null"]
                 },
                 "counterSeed": {
-                  "type": [
-                    "number",
-                    "null"
-                  ]
+                  "type": ["number", "null"]
                 },
                 "wonk": {
-                  "enum": [
-                    "mild",
-                    "wild",
-                    null
-                  ]
+                  "enum": ["mild", "wild", null]
                 },
                 "homepage": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
+                  "type": ["string", "null"],
                   "maxLength": 2000
                 },
                 "email": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
+                  "type": ["string", "null"],
                   "maxLength": 2000
                 },
                 "accent": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
+                  "type": ["string", "null"],
                   "maxLength": 2000
                 }
               }
@@ -362,9 +335,7 @@
       "title": "Submitted values that are not an object are refused",
       "kind": "save",
       "saved": null,
-      "submitted": [
-        "tagline"
-      ],
+      "submitted": ["tagline"],
       "expect": {
         "refused": "invalid-document"
       }
