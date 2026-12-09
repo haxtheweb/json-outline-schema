@@ -417,6 +417,15 @@ A site made from a remixed Kit carries its **lineage**: where each version it wa
 - **ShareAlike** is communicated, not enforced: a lineage is ShareAlike when any entry's license id has an `SA` part (`(^|-)SA(-|$)`, ignoring case). The Workbench says so when asking the person, and again when they change the site's license or publish it.
 - **Read** at `GET /x/api/v1/lineage`, open to anyone like the site's other public config: `{ entries }`, with `entries: []` when the site has no lineage.
 
+### Attribution is opt in
+
+Attribution is a site setting, **off by default**: `metadata.site.settings.attribution` in `site.json`, `true` when on. Most sites never remix or get remixed, so a site with it off costs nothing: no page ever asks for its lineage.
+
+- **Turned on** in the site's license settings: `author.attribution` in the SEO settings save (`PATCH /x/api/v1/site/seo`), or `setAttribution` (`attribution: true | false`) in `PATCH /x/api/v1/site/details`. It is an author setting, so a platform that turns author settings off (`authorManifest: false`) refuses it.
+- **On by itself when a lineage is saved.** A lineage exists only because its source opted in, so `PUT /x/api/v1/lineage` and `build.lineage` at import turn the setting on.
+- **Enforced while the site holds a lineage.** It stays on: the SEO settings save keeps it on whatever is sent, and `setAttribution` with `false` is refused (409). Credit that came with a remix can't be switched off.
+- **Only an opted-in site is asked.** On a live server `site-region` reads the lineage only when the site's setting is on, and never on a page that already carries a stamped notice. Kits leave the lineage behind; a download or a remix offer carries one only when the site has one, which means it opted in.
+
 ### The attribution notice
 
 Every drawn page of a site with a lineage carries this notice, built only from the stored entries, with every text and attribute escaped (`&`, `<`, `>`, `"`):
@@ -427,7 +436,7 @@ Every drawn page of a site with a lineage carries this notice, built only from t
 
 - One `<li>` per entry, oldest first. `AUTHOR` is `<a href="AUTHOR_URL">AUTHOR_NAME</a>` when the author has a `url`, otherwise the name. `, changed` is there only when the entry's `modified` is true.
 - It is **stamped, not a region record**, so it cannot be deleted or edited away: as the last child of the drawn theme's `<site-region name="footerPrimary">` (after its records), or, when the theme draws no `footerPrimary`, just before `</body>`.
-- Live servers do not stamp regions; there `site-region` reads `GET /x/api/v1/lineage` (a static host: `_config/lineage.json`) and adds the same markup, only when the page has no `[data-haxcms-attribution]` element yet, so a stamped page never shows it twice. Static builds (both backends' static pages and `site:build-static` in create) stamp it into the files. The site status page shows it too.
+- Live servers do not stamp regions; there `site-region` reads `GET /x/api/v1/lineage` (a static host: `_config/lineage.json`) and adds the same markup, only when the site has attribution turned on (Attribution is opt in, above) and the page has no `[data-haxcms-attribution]` element yet, so a site that never opted in is never asked and a stamped page never shows it twice. Static builds (both backends' static pages and `site:build-static` in create) stamp it into the files. The site status page shows it too.
 
 ## Private site data belongs to one site folder
 
