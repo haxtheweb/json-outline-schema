@@ -223,6 +223,62 @@ A record has this shape, and the entity's `valueSchema` refuses any other ([haxt
 
 The deployment's plugin policy, which plugins are locked on and which are blocked, is not a record: it is `<systemConfig>/plugins/plugins.yaml`, beside the system records, written by the deployment and only read by core. Nothing else in `plugins/` is a key either: only `<machine-name>.json` files are records, so a dot file kept there (haxcms-php's anonymous call counts, `.rate.json`) is never listed as a plugin.
 
+## Jobs (the `job` entity)
+
+A job is work that takes too long for one request: a site download, a whole-site export, a Waypoint beam, later an AI task ([haxtheweb/issues#3460](https://github.com/haxtheweb/issues/issues/3460)). The route that does the work starts a job and answers with it at once; the client polls the job until it is finished. No sockets.
+
+`job` is a config entity at `system` scope with `keyPattern: machine-name`, one document per job at `jobs/{key}.json`. A job is private to the person who started it, so it never lives in a site folder.
+
+### The record
+
+```json
+{
+  "kind": "site-download",
+  "owner": "btopro",
+  "state": "working",
+  "steps": ["collect", "zip"],
+  "step": "zip",
+  "progress": { "done": 12, "total": 40 },
+  "input": { "siteName": "ist256" },
+  "result": null,
+  "error": null,
+  "cancelRequested": false,
+  "timeLimitSeconds": 1800,
+  "createdAt": "2026-12-08T22:00:00.000Z",
+  "startedAt": "2026-12-08T22:00:00.000Z",
+  "heartbeatAt": "2026-12-08T22:00:41.000Z",
+  "finishedAt": null
+}
+```
+
+- **Id.** `job-` and 20 lowercase hex characters, made from random bytes when the job starts. A request for anything else is answered as not found.
+- **Kind.** What the job does. A backend registers each kind with its named `steps`, its `timeLimitSeconds` (default 1800) and the code that runs it. Starting a kind that is not registered is refused (`unknown-kind`), and so is a start with no owner (`owner-required`).
+- **State.** `queued`, `working`, `done`, `failed` or `cancelled`. The last three are finished: `finishedAt` is set and the job never changes again.
+- **Steps, not spinners.** The runner reports each step by name (`step`, which must be one of the kind's `steps`, otherwise `unknown-step`) with optional `progress` (`done` of `total`, `total` null when unknown). Every report writes `heartbeatAt`. That is how a client can say "Building PDF: page 12 of 40".
+- **Input and result.** `input` is what the job was started with, so a queued job can run later from its record alone. `result` is what the runner returned (for a download, its URL).
+- **Errors are for people.** A runner stops a job with a message meant for the person (a job error); that message is `error`. Any other exception is logged and `error` is `The job stopped because of an error.`, so a path or stack trace never reaches the client.
+
+### Running
+
+- **One slot per job, two per owner.** A job starts `working` when its owner has fewer than 2 working jobs, otherwise `queued`. When a job finishes, that owner's oldest queued job moves to `working` and runs, in the process that finished the first one.
+- **Node** runs the job in the server process after answering.
+- **PHP under PHP-FPM** answers the start request, calls `fastcgi_finish_request()`, raises its own time limit to the job's, keeps running when the client goes away, and runs the job in the same process. Each running job holds one FPM worker until it finishes, which is why there is a per-owner limit.
+- **PHP without FPM** (`fastcgi_finish_request` does not exist, as under mod_php) runs the job inside the start request, still writing every step, and answers when it is finished. The client sees a finished job in the start answer.
+- **Cancel.** A queued job is cancelled at once. A working job gets `cancelRequested: true`; its next step report stops it as `cancelled`. Cancelling a finished job is refused (`job-finished`).
+- **Stalled.** A working job whose last heartbeat (or start, before its first step) is more than 300 seconds old is failed with `error: "stalled"` the next time it is read: the process running it died or was killed. A queued job never stalls.
+- **Time limit.** A step report more than `timeLimitSeconds` after `startedAt` stops the job as failed with `error: "time-limit"`, and so does a read of a working job past its limit.
+- **Retention.** Finished jobs are removed 24 hours after `finishedAt`, at the next start or list. A kind whose result is a file removes the file with the record.
+
+### Routes
+
+The routes are the same in both backends ([`system-spec.yaml`](https://github.com/haxtheweb/haxcms-nodejs/blob/main/src/openapi/system-spec.yaml)). Every route needs a signed-in person and only ever shows that person's jobs; another person's job is answered as not found (404), never as forbidden, so a job's existence is not given away.
+
+- `GET /system/api/v1/jobs`: the person's jobs, newest first.
+- `GET /system/api/v1/jobs/{jobId}`: one job, read as above (a stalled or late job is failed by this read).
+- `POST /system/api/v1/jobs/{jobId}/cancel`: cancel; 409 for a finished job.
+
+Starting a job is not a route of its own: the route that does the work (site download first) starts it. A job as the client sees it is the record without `owner`, `input` and `heartbeatAt`, plus its `id`.
+
 ## Private site data belongs to one site folder
 
 `siteData/<siteUuid>/` is keyed by the id in `site.json`, and that id is public and authored. An id alone is therefore never enough to reach private data.
@@ -256,6 +312,7 @@ This first step covers entity writes. Core site writes (saveOutline, page saves)
 - `jos-index.json`: save, load, list and delete on a `jos.index` entity; the index bytes; generated ids; sanitized content; rollback of a failed save; links in a scope folder; the `user` scope.
 - `routes.json`: the `/x/api/v1/entities/{type}` answers for a `jos.index` type: status codes, bodies, scopes, the address query, refusals and which types are served.
 - `regions.json`: which region records a page shows (names, the three visibilities, the parent chain, loops, orphans, order) and moving page-based regions to records.
+- `jobs.json`: starting, running, failing, cancelling and reading jobs; the per-owner limit; stalls, time limits and retention. The cases describe a kind's runner as a script of step reports, so both backends run the same jobs.
 - `query.json`: the shared query (filters, list fields, sort, paging, field selection and refusals), run against plain records in each backend's query function and through `jos.index` and `item` lists.
 
 A backend runs every case. One it cannot pass yet runs as a known bug (skipped, with the case id), the same convention as the fault-injection tests.
