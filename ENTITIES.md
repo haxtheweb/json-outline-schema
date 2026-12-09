@@ -227,6 +227,69 @@ A record has this shape, and the entity's `valueSchema` refuses any other ([haxt
 
 The deployment's plugin policy, which plugins are locked on and which are blocked, is not a record: it is `<systemConfig>/plugins/plugins.yaml`, beside the system records, written by the deployment and only read by core. Nothing else in `plugins/` is a key either: only `<machine-name>.json` files are records, so a dot file kept there (haxcms-php's anonymous call counts, `.rate.json`) is never listed as a plugin.
 
+## Theme settings (the `theme-settings` entity)
+
+A theme can ask for settings of its own: a tagline, whether to show a hit counter, which of two layouts to use ([haxtheweb/issues#3467](https://github.com/haxtheweb/issues/issues/3467)). The theme declares a form, a person fills it in under Appearance, and the values are a site config document, so they are cloned, committed and published with the site like regions and templates.
+
+`theme-settings` is a config entity at `site` scope with `keyPattern: machine-name`, one document per theme at `themes/{key}.json`, where the key is the theme's element name: `<site>/_config/themes/clean-one.json`. Values are kept per theme. Switching themes keeps the old theme's document, and switching back finds it; only the active theme's document is read when pages render.
+
+### The form
+
+A theme names its form with `settings`, a path to a JSON file holding `{ "configure": [ ...fields ] }`, the same file a plugin's `settings` names (HAXSchema `configure` fields). Defaults go in `settings.defaults.json` in the same folder, as for plugins: an object of property names to values. Both files are optional reads; a missing or unreadable defaults file is no defaults.
+
+- **A registry theme** (an entry in `themes.json`, `path` starting with a package name such as `@haxtheweb/clean-one/clean-one.js`) puts `settings` in its registry entry. It is relative to the theme's package folder (`@haxtheweb/clean-one`; `my-theme` for an unscoped `my-theme/my-theme.js`) in the build's `node_modules`.
+- **A site's own theme** (`site.json` `metadata.theme` with a site-relative `path`, such as `./custom/build/custom.es6.js`) puts `settings` beside `element` and `path` in `metadata.theme`. It is relative to the site folder.
+- A registry theme's form comes only from its registry entry: a `settings` in `site.json` is ignored for it, so a site cannot point a shared theme at a different form. When an element is both in the registry and the site's own theme, the registry wins.
+- **The path stays inside its folder.** A leading `./` is dropped. Every remaining segment matches `^[A-Za-z0-9_][A-Za-z0-9._-]*$` (no empty, `.`, `..` or hidden segment, no backslash) and the path ends in `.json`; anything else means the theme has no form. A link on the way to the file that leaves the folder also means no form.
+- A form file over 262144 bytes, or one that does not parse, means no form.
+
+Which fields a form keeps, in the order the file lists them, at most 64:
+
+| `inputMethod` | Value | Value schema |
+| --- | --- | --- |
+| `textfield`, `url`, `email`, `colorpicker` | string | `{ "type": ["string", "null"], "maxLength": 2000 }` |
+| `textarea` | string | `{ "type": ["string", "null"], "maxLength": 10000 }` |
+| `number` | number | `{ "type": ["number", "null"] }` |
+| `boolean` | boolean | `{ "type": ["boolean", "null"] }` |
+| `select` | one of the keys of `options` | `{ "enum": [ ...keys, null ] }` |
+
+A field is dropped when its `inputMethod` is anything else, when its `property` is missing or does not match `^[A-Za-z][A-Za-z0-9_]{0,63}$`, when an earlier field has the same `property`, or when it has `x-secret` (a site's `_config` is public, so a theme setting is never a secret). A `select` without an `options` object with at least one key is dropped too.
+
+### The document
+
+```json
+{
+  "values": {
+    "tagline": "Welcome to my homepage",
+    "counter": true,
+    "wonk": "wild"
+  },
+  "schemaVersion": 1
+}
+```
+
+`values` holds every setting's value as it was when the document was saved, defaults included, in form order. A static host has no API, so the published file is all the front end has; keeping the defaults in it means a page shows the same thing on a static host as on the server. A default that a theme release changes later reaches a site the next time its settings are saved.
+
+The entity's `valueSchema` says only that a document is `{ "values": { ... } }`. Each save is also checked against the schema built from the theme's form (the table above), with `additionalProperties: false` for `values`.
+
+### Reading and saving
+
+- **Values in effect** are the defaults, then the saved document's `values`, keeping only the form's properties and only values the form's schema accepts, in form order. With no document they are the defaults.
+- **Saving** takes an object of submitted values and refuses (`invalid-document`, nothing written) anything that is not an object. A submitted property that is not in the form is refused (`unknown-setting`, nothing written). A `boolean` field turns `true`, `1`, `"1"`, `"true"`, `"yes"` and `"on"` (any case) into `true` and anything else into `false`; a `number` field turns a numeric string into a number. Other values are taken as they are. The next values are the values in effect, then the submitted values over them; a submitted `null` or `""` drops that setting back to its default. The result, in form order, is checked against the form's schema (`invalid-document` on failure, nothing written) and saved with `update`, inside the site write lock.
+- A theme without a form has no settings: reading or saving them is not found.
+
+### Routes
+
+| Method | Path | Who | Answer |
+| --- | --- | --- | --- |
+| `GET` | `/x/api/v1/themes/{themeName}/settings` | anyone | `{ theme, fields, values, saved }`: the kept fields, the values in effect, and whether a document exists |
+| `POST` | `/x/api/v1/themes/{themeName}/settings` | a site editor | body `{ values }`; answers like `GET` with what was saved |
+
+`{themeName}` is a theme element name: one in the registry or the site's own theme. Anything else, or a theme without a form, is 404. A refused save is 400 with the refusal as `data.reason`. The settings are as public as the published file, which is why anyone may read them.
+
+- **The front end** (`HAXCMSLitElementTheme`'s `themeSettings`) reads the active theme's values from this route on a live server and from `_config/themes/<element>.json` on a static host, where a theme with no document falls back to its own defaults.
+- **The editor** shows the form under Appearance, below the theme picker, for the theme picked there, and saves it with the rest of Appearance.
+
 ## Jobs (the `job` entity)
 
 A job is work that takes too long for one request: a site download, a whole-site export, a Waypoint beam, later an AI task ([haxtheweb/issues#3460](https://github.com/haxtheweb/issues/issues/3460)). The route that does the work starts a job and answers with it at once; the client polls the job until it is finished. No sockets.
@@ -358,6 +421,7 @@ This first step covers entity writes. Core site writes (saveOutline, page saves)
 - `regions.json`: which region records a page shows (names, the three visibilities, the parent chain, loops, orphans, order) and moving page-based regions to records.
 - `jobs.json`: starting, running, failing, cancelling and reading jobs; the per-owner limit; stalls, time limits and retention. The cases describe a kind's runner as a script of step reports, so both backends run the same jobs.
 - `lineage.json`: the lineage document checks, remix refusal, ShareAlike, and the attribution notice markup (exact bytes).
+- `theme-settings.json`: which fields a theme settings form keeps and the value schema built from them, values in effect, saving (merge, defaults, coercion, refusals, exact bytes) and where a theme's form file may be.
 - `query.json`: the shared query (filters, list fields, sort, paging, field selection and refusals), run against plain records in each backend's query function and through `jos.index` and `item` lists.
 
 A backend runs every case. One it cannot pass yet runs as a known bug (skipped, with the case id), the same convention as the fault-injection tests.
