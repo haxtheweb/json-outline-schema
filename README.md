@@ -210,7 +210,7 @@ Describes the active theme and theme-level settings:
 Stores audience, feature toggles, and block-allow lists used to constrain editing behavior in HAXcms:
 
 - `audience` - `novice` or `expert` (defaults to `expert` when missing). Used to tailor UI; it does not change how `allowedBlocks` is interpreted.
-- `features` - boolean map of platform capabilities. A **missing key means enabled**; only an explicit `false` turns a feature off. Keys HAXcms currently recognizes: `addPage`, `saveAndEdit`, `deletePage`, `styleGuide`, `outlineDesigner`, `insights`, `siteManifest`, `themeManifest`, `authorManifest`, `seoManifest`, `addBlock`, `contentMap`, `viewSource`, `uploadMedia`, `onlineMedia`, `pageBreak`, `pageTemplates`, `blockTemplates`, `popularGizmos`, `recentGizmos`, `community`, `views` (source of truth: `__supportedFeatures` in `haxcms-site-store.js`).
+- `features` - boolean map of platform capabilities. A **missing key means enabled**; only an explicit `false` turns a feature off. Keys HAXcms currently recognizes: `addPage`, `saveAndEdit`, `deletePage`, `styleGuide`, `outlineDesigner`, `insights`, `siteManifest`, `themeManifest`, `palette` (off: the palette a Kit set stays; the editor hides every palette picker, and an Appearance save keeps the palette as it is, a theme change included), `authorManifest`, `seoManifest`, `addBlock`, `contentMap`, `viewSource`, `uploadMedia`, `onlineMedia`, `pageBreak`, `pageTemplates`, `blockTemplates`, `popularGizmos`, `recentGizmos`, `community`, `views` (source of truth: `__supportedFeatures` in `haxcms-site-store.js`).
 - `allowedBlocks` - allow-list of optional block tags (HTML tags / registered web-component tag names):
   - missing or `[]` - no allow-list defined, every block is allowed
   - `null` - no optional blocks are allowed
@@ -331,6 +331,7 @@ Defines how to generate the site from the skeleton. This is where Skeleton API d
 - `structure` – strategy for constructing the site (for example `"from-skeleton"`).
 - `items` – array of outline items that closely match the JSON Outline Schema leaf/page structure (see below).
 - `files` – optional array of additional files to copy into the new site's `files/` directory. The generator writes `{ "path": "image.jpg" }` objects.
+- `config` – optional; the site config a Kit carries ([ENTITIES.md, Kits carry site config](ENTITIES.md#kits-carry-site-config)): `regions` and `templates`, each a list of `{ id, title, order, metadata, content }` records, and `themeSettings`, theme element name to that theme's settings document. Save to Kits fills it from the site's own `_config`; a site made from the Kit gets them through the entity layer, checked and sanitized.
 
 Each entry in `build.items` typically has:
 

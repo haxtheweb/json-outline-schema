@@ -283,6 +283,40 @@ The routes are the same in both backends ([`system-spec.yaml`](https://github.co
 
 Starting a job is not a route of its own: the route that does the work (site download first) starts it. A job as the client sees it is the record without `owner`, `input` and `heartbeatAt`, plus its `id`.
 
+## Kits carry site config
+
+A Kit (a skeleton, [README, Skeleton API](README.md#skeleton-api)) carries the parts of a site's `_config` that make it what it is: its region records, its templates and its theme settings ([haxtheweb/issues#3465](https://github.com/haxtheweb/issues/issues/3465) Phase 4). They travel in the skeleton's `build.config`, so a Kit stays one JSON document.
+
+```json
+"build": {
+  "items": [ ... ],
+  "config": {
+    "regions": [ { "id": "region-footer", "title": "Footer", "order": 0, "metadata": { "region": "footerPrimary", "visibility": "everywhere", "page": null }, "content": "<p>...</p>" } ],
+    "templates": [ { "id": "template-intro", "title": "Lesson intro", "order": 0, "metadata": { "templateType": "area" }, "content": "<h2>...</h2>" } ],
+    "themeSettings": { "clean-one": { "values": { "tagline": "Welcome" } } }
+  }
+}
+```
+
+### Saving a site as a Kit
+
+- `regions` and `templates` are the site's `site`-scope records, each with its content, in index order. Templates at `user` scope are a person's own and never go into a Kit.
+- `themeSettings` holds the document of the site's active theme only, when it has one: `{ "<element>": { "values": { ... } } }`. Settings the site kept for other themes stay behind.
+- Anything empty is left out, and a site with nothing to carry gets no `config`.
+- Lineage (`_config/lineage.json`) is never part of a Kit: it belongs to the site it describes. Private scopes (`siteData`, `system`, `user`) never are either.
+
+### Making a site from a Kit
+
+`config` is read only from a Kit the backend resolved itself (one it ships or one saved to its Kits), never from the request. After the pages exist and the theme is set, and before the first commit:
+
+- Each region and template record is saved through its `jos.index` entity at `site` scope, so it is checked and its content sanitized exactly as a save through the entity routes would be. A record storage refuses is skipped, and the rest are still saved.
+- A region record whose `visibility` is `page` or `pageAndChildren` is skipped when its `page` is not a page of the new site (a Kit choice left it out). An `everywhere` record is always kept.
+- At most 500 records of each type are read; the rest are skipped.
+- `themeSettings` is applied only for the new site's theme, and only when that theme has a settings form there. The values are saved as a submission over the theme's defaults (Theme settings, above), so a value or setting the form refuses skips the whole document. Entries for other themes are ignored.
+- Every skipped record or document adds a warning to the create answer (`data.warnings`), `{ type, id, reason }` with `type` `region`, `template` or `themeSettings`, `id` the record id or theme element, and `reason` the refusal code (`invalid-document`, `page-not-in-site`, `too-many`, `no-form`, `unknown-setting`, ...). The site is still made.
+
+The cases are in `conformance/entities/kits.json`.
+
 ## Lineage (the `lineage` entity)
 
 A site made from a remixed Kit carries its **lineage**: where each version it was built on came from, who made it and under which license ([haxtheweb/issues#2743](https://github.com/haxtheweb/issues/issues/2743); the lineage format is [kit-schema's](https://github.com/haxtheweb/kit-schema/blob/main/SPEC.md#lineage)). Keeping it, and the attribution notice built from it, is core: a remix that lands on a HAXcms without the remix plugin still keeps its attribution.
@@ -358,6 +392,7 @@ This first step covers entity writes. Core site writes (saveOutline, page saves)
 - `regions.json`: which region records a page shows (names, the three visibilities, the parent chain, loops, orphans, order) and moving page-based regions to records.
 - `jobs.json`: starting, running, failing, cancelling and reading jobs; the per-owner limit; stalls, time limits and retention. The cases describe a kind's runner as a script of step reports, so both backends run the same jobs.
 - `lineage.json`: the lineage document checks, remix refusal, ShareAlike, and the attribution notice markup (exact bytes).
+- `kits.json`: what saving a site as a Kit collects into `build.config`, and what making a site from a Kit writes and skips.
 - `query.json`: the shared query (filters, list fields, sort, paging, field selection and refusals), run against plain records in each backend's query function and through `jos.index` and `item` lists.
 
 A backend runs every case. One it cannot pass yet runs as a known bug (skipped, with the case id), the same convention as the fault-injection tests.
