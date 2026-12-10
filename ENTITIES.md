@@ -356,6 +356,20 @@ The routes are the same in both backends ([`system-spec.yaml`](https://github.co
 
 Starting a job is not a route of its own: the route that does the work (site download first) starts it. A job as the client sees it is the record without `owner`, `input` and `heartbeatAt`, plus its `id`.
 
+### Kinds
+
+Both backends register the same kinds, with the same steps and result.
+
+| Kind | Started by | Steps | Result |
+| --- | --- | --- | --- |
+| `site-download` | `POST /system/api/v1/sites/{siteName}/download` with `"job": true` | `collect`, `zip` | `{ link, name }`: the zip and `<site>.zip` |
+| `site-export` | `GET /x/api/v1/site/export/{format}?job=true` for `pdf`, `docx` or `epub` | `collect`, `pages`, `convert`, `save` | `{ link, name, format }`: the file and `<site file name>.<format>` |
+
+- **Without the job flag** both routes answer as they always did (the zip link, the file itself), for the CLI, MCP and older front ends.
+- **`site-export` reports pages.** `pages` starts at `{ done: 0, total: null }` and then counts each page of the export, `{ done: n, total: pages }`, so a client can say "Building PDF: page 12 of 40". `convert` follows the last page. The export holds the same pages and bytes as the route's direct answer, and anonymous callers are refused (401) before any job starts.
+- **Its errors.** An unknown format is `This export format is not supported.`, a missing site `This site could not be found.`, and a conversion that fails `Export conversion failed` (haxcms-nodejs passes a refusal the route itself would have given, such as no PDF renderer, as the message).
+- **Files.** Both kinds write to the published directory under an unguessable name, `<site>-<32 hex>.<zip|pdf|docx|epub>`. Only names of that shape are ever turned back into a path, the 15-minute download sweep removes them, and removing the job removes its file.
+
 ## Kits carry site config
 
 A Kit (a skeleton, [README, Skeleton API](README.md#skeleton-api)) carries the parts of a site's `_config` that make it what it is: its region records, its templates and its theme settings ([haxtheweb/issues#3465](https://github.com/haxtheweb/issues/issues/3465) Phase 4). They travel in the skeleton's `build.config`, so a Kit stays one JSON document.
