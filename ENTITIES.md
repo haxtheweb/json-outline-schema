@@ -242,12 +242,14 @@ A record has this shape, and the entity's `valueSchema` refuses any other ([haxt
   "version": "26.11.1",
   "enabledAt": "2026-11-16T21:00:00.000Z",
   "by": "btopro",
-  "settings": { "question": "Which era next?" }
+  "settings": { "question": "Which era next?" },
+  "options": { "region": "footerSecondary" }
 }
 ```
 
 - `enabled`: `true` when the plugin is on in that scope; `false` once it was turned off. Its `settings` stay, so enabling it again finds them. A record with no `enabled: true` is not enabled.
 - `version`, `enabledAt`, `by`: what core recorded on the last enable.
+- `options`: the enable choices the plugin was turned on with in that scope (the plugin spec's `enableOptions`, asked once at enable; [haxtheweb/haxcms-plugins#70](https://github.com/haxtheweb/haxcms-plugins/pull/70)). Choices left out take their defaults. Core hands them back to the plugin's disable hooks so it can undo what they set up, and a disable clears them; `settings` stay. A plugin with no choices, or enabled without any, has no `options`.
 - `settings`: the plugin's non-secret settings for that scope. Secret fields are never in a record; they keep their own owner-only file (`plugins/secrets/<id>.json` at system scope, `plugins/<id>.secrets.json` under the site's `siteData` folder), which is not a key because it is not a machine name.
 
 The deployment's plugin policy, which plugins are locked on and which are blocked, is not a record: it is `<systemConfig>/plugins/plugins.yaml`, beside the system records, written by the deployment and only read by core. Nothing else in `plugins/` is a key either: only `<machine-name>.json` files are records, so a dot file kept there (haxcms-php's anonymous call counts, `.rate.json`) is never listed as a plugin.
