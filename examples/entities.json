@@ -311,7 +311,7 @@
     "plugin": {
       "type": "plugin",
       "scope": "system",
-      "description": "A plugin's record (enabled, version, settings) for the whole install or for one site, one JSON document per plugin machine name",
+      "description": "A plugin's record (enabled, version, settings, options) for the whole install or for one site, one JSON document per plugin machine name",
       "primaryKey": "id",
       "uniqueKeys": [
         "id"
@@ -349,6 +349,9 @@
               "maxLength": 256
             },
             "settings": {
+              "type": "object"
+            },
+            "options": {
               "type": "object"
             }
           }
