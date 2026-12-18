@@ -62,7 +62,7 @@ Machine-readable parts:
 - `item`: one site's pages; `load` takes an id or a slug;
 - `system`: one record, `{ name: "haxcms", backend, version }`, never configuration, keys or paths.
 
-`GET /system/api/v1/entities/{type}` lists the records of an enabled type whose default scope is `system`, and `GET /system/api/v1/entities/{type}/{key}` loads one. Secret and internal entities, and site-level types (`item`, `file`, which have their own site routes), answer 404. The site-side `/x/api/v1/entities/{type}` routes read and write `jos.index` records ([Routes](#routes)).
+`GET /system/api/v1/entities/{type}` lists the records of an enabled type whose default scope is `system`, and `GET /system/api/v1/entities/{type}/{key}` loads one. Secret and internal entities, and site-level types (`item`, `file`, which have their own site routes), answer 404. The type listings (`GET /system/api/v1/entities`, `GET /x/api/v1/entities`) leave out every type whose `auth` is `internal`: a secret store is not reachable through an HTTP route, so it is not listed either. The site-side `/x/api/v1/entities/{type}` routes read and write `jos.index` records ([Routes](#routes)).
 
 ## JOS index entities (`storage.type: jos.index`)
 
@@ -224,6 +224,23 @@ Which blocks the editor offers on every site is a document of the `config` entit
 - **Reading.** `GET /system/api/v1/blocks` answers `{ autoloader, enabledBlocks, chosen }`: every block that can be chosen, the blocks that are on (the saved choice, or `config.json`'s autoloader when `chosen` is false) and whether a choice is saved. The site blocks API (`/x/api/v1/blocks`) marks each block with the same `enabled`.
 - An older file that is a bare list of tags is still read; the next save writes the object.
 - Under HAXiam, which has no super admin role yet, nobody saves it (403); System settings is not shown there.
+
+## The system settings stores (config keys and `secret-config`)
+
+The settings files under `<systemConfig>/settings/` are config entity documents, read and written through the one config adapter ([haxtheweb/issues#3467](https://github.com/haxtheweb/issues/issues/3467)): the same path from the storage resolver, an atomic write inside the system write lock, and owner-only files for secrets. The files and their shapes did not change.
+
+| File | Entity, key | Document |
+| --- | --- | --- |
+| `settings/media.json` | `config`, `media` | upload settings |
+| `settings/enabledBlocks.json` | `config`, `enabledBlocks` | `{ "enabled": [tag, ...] }` ([above](#blocks-the-install-offers-the-enabledblocks-config-key)) |
+| `settings/enabledThemes.json` | `config`, `enabledThemes` | `{ "enabledThemes": { "<theme>": true or false } }` |
+| `settings/enabledSkeletons.json` | `config`, `enabledSkeletons` | `{ "enabledSkeletons": { "<skeleton>": true or false } }` |
+| `settings/apiKeys.json` | `secret-config`, `api` | `{ "<provider>": "<key>" }` |
+
+- `secret-config` is `secret: true` and `auth: internal`: written `0600` from the temp file's first byte, never listed or served. Its location is `settings/{key}Keys.json`, so it never shares a location with `config`.
+- Reads stay lenient: a missing file is no document and one that does not parse is empty, and each backend normalizes what it reads as before (an older enabled list that is a bare array of names still reads as all on).
+- The localization block of `config.json` is written the same way (atomic, inside the system write lock), keeping every other key. A `config.json` that does not parse is never written over; the save is refused.
+- The private records `settings/magicLinks.json` and `settings/refreshSessions.json` use the same atomic owner-only write. They are records, not entities, and no route serves them.
 
 ## The plugin entity
 
