@@ -496,6 +496,49 @@ Every drawn page of a site with a lineage carries this notice, built only from t
 - It is **stamped, not a region record**, so it cannot be deleted or edited away: as the last child of the drawn theme's `<site-region name="footerPrimary">` (after its records), or, when the theme draws no `footerPrimary`, just before `</body>`.
 - Live servers do not stamp regions; there `site-region` reads `GET /x/api/v1/lineage` (a static host: `_config/lineage.json`) and adds the same markup, only when the site has attribution turned on (Attribution is opt in, above) and the page has no `[data-haxcms-attribution]` element yet, so a site that never opted in is never asked and a stamped page never shows it twice. Static builds (both backends' static pages and `site:build-static` in create) stamp it into the files. The site status page shows it too.
 
+## Publishing (the `publishing` entity)
+
+A site's **publishing settings** are its Waypoint wiring ([haxtheweb/issues#3483](https://github.com/haxtheweb/issues/issues/3483), [#3422](https://github.com/haxtheweb/issues/issues/3422)): which Waypoints it is set up with, whether each is locked by the install or optional, whether an optional one is on, and what each last reported. Waypoints are named as [waypoint-schema](https://github.com/haxtheweb/waypoint-schema/blob/main/SPEC.md) names them, `<supplier machineName>#<id>`. A git remote or GitHub Pages is a Waypoint like any other, so there is no separate git record.
+
+`publishing` is a config entity whose storage is at `siteData` scope with one key, `publishing`, at `{key}.json`: `<systemConfig>/siteData/<siteUuid>/publishing.json`. It is private: never in the site folder, `site.json` or the site's public `_config`, so it is never cloned, exported, published or served as a file.
+
+```json
+{
+  "waypoints": [
+    {
+      "waypoint": "sites.example.edu#oer",
+      "mode": "locked",
+      "setBy": "install",
+      "on": true,
+      "status": "live",
+      "address": "https://my-course.sites.example.edu/",
+      "job": "job-1",
+      "updated": "2026-12-19T15:00:00Z"
+    },
+    {
+      "waypoint": "github#pages",
+      "mode": "optional",
+      "setBy": "kit",
+      "on": false,
+      "status": null,
+      "address": null,
+      "job": null,
+      "updated": null
+    }
+  ],
+  "canonical": "sites.example.edu#oer"
+}
+```
+
+- **No credentials, no labels.** Sign-ins stay with each Waypoint supplier (one sign-in per supplier), so nothing here is a token. A Waypoint's name, icon, destination and access label are not stored: they come from the supplier when shown, so they can't go stale. Fields outside the schema are refused (`invalid-document`).
+- **Checked before it is written.** Beyond the value schema, a save is refused (`invalid-publishing`) unless every `waypoint` matches `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}#[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` and is listed once, a `locked` Waypoint is `on` and set by `install` or `kit` (never `site`), every `address` is a plain `http` or `https` URL with no user name or password, and `canonical`, when set, names a listed Waypoint that is on. Up to 32 Waypoints.
+- **Stored whole.** Both backends store every field, `null` where a caller left a reported field out, in the order shown, so the two write the same bytes.
+- **Locked is the install's.** The site API (`PUT /x/api/v1/publishing`, a signed-in caller with this site's token) can add, remove and turn optional Waypoints on and off and record what any Waypoint reported (`status`, `address`, `job`, `updated`). It can't add, change (`waypoint`, `mode`, `setBy`, `on`) or remove a locked Waypoint, or lock one: that's `waypoint-locked`, 409. Locked Waypoints are written by the install side (HAXiam, a Waypoint supplier) with `setLocked`, which replaces the locked list and keeps the optional Waypoints and every reported field; an optional Waypoint the install now locks becomes locked.
+- **Reported fields** are what the Workbench last heard from the supplier: `status` is waypoint-schema's site status (`reserved`, `stored`, `live`, `private`, `taken-down`), `address` the job result URL, `job` the last job id. They are shown, not acted on.
+- **Read** at `GET /x/api/v1/publishing` (signed in, this site's token): the stored document, or `{ "waypoints": [], "canonical": null }`.
+
+The Workbench's "Where it goes" step writes it after a site is made, and Site settings reads and writes it later. Listing which Waypoints an install offers, and running beam and broadcast jobs, stay with the install and the supplier.
+
 ## Private site data belongs to one site folder
 
 `siteData/<siteUuid>/` is keyed by the id in `site.json`, and that id is public and authored. An id alone is therefore never enough to reach private data.
@@ -531,6 +574,7 @@ This first step covers entity writes. Core site writes (saveOutline, page saves)
 - `regions.json`: which region records a page shows (names, the three visibilities, the parent chain, loops, orphans, order) and moving page-based regions to records.
 - `jobs.json`: starting, running, failing, cancelling and reading jobs; the per-owner limit; stalls, time limits and retention. The cases describe a kind's runner as a script of step reports, so both backends run the same jobs.
 - `lineage.json`: the lineage document checks, remix refusal, ShareAlike, and the attribution notice markup (exact bytes).
+- `publishing.json`: where a site's publishing settings are stored, the document checks, and what the site API and the install side may each change (locked Waypoints).
 - `theme-settings.json`: which fields a theme settings form keeps and the value schema built from them, values in effect, saving (merge, defaults, coercion, refusals, exact bytes) and where a theme's form file may be.
 - `kits.json`: what saving a site as a Kit collects into `build.config`, and what making a site from a Kit writes and skips.
 - `query.json`: the shared query (filters, list fields, sort, paging, field selection and refusals), run against plain records in each backend's query function and through `jos.index` and `item` lists.
