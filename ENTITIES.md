@@ -49,7 +49,7 @@ Machine-readable parts:
 | `config` | yes | One JSON document per key (CMI). |
 | `jos.items` | no (for now) | Pages in `site.json`. |
 | `jos.index` | yes | A JSON Outline Schema index in `<scope>/entities/<type>s.json` whose items point by `location` to one HTML file each, relative to the scope folder. Regions and templates. See [JOS index entities](#jos-index-entities-storagetype-josindex). |
-| `jos` | no | A `site.json` manifest (the `site` entity). |
+| `jos` | see entity | A `site.json` manifest: read only as the `site` entity, writable by name as [`site-settings`](#site-settings-the-site-settings-entity). |
 | `webcomponent`, `file` | no | Theme and skeleton listings. |
 
 ## Read-only adapters
@@ -542,6 +542,36 @@ A site's **publishing settings** are its Waypoint wiring ([haxtheweb/issues#3483
 
 The Workbench's "Where it goes" step writes it after a site is made, and Site settings reads and writes it later. Listing which Waypoints an install offers, and running beam and broadcast jobs, stay with the install and the supplier.
 
+## Site settings (the `site-settings` entity)
+
+What a site says about itself in `site.json` ([haxtheweb/issues#3483](https://github.com/haxtheweb/issues/issues/3483)). Every door that writes these values (the settings screens, in-place edits, and the API) uses one set of rules, in `src/lib/siteSettings.js` (haxcms-nodejs) and `lib/HAXCMSSiteSettings.php` (haxcms-php). Nothing moves: each setting has a name and stays at the key it has always had.
+
+| Settings | In `site.json` | Rule |
+| --- | --- | --- |
+| `title` | `title` | plain text, never blank |
+| `description` | `description` | plain text |
+| `license` | `license` | a code on the license list; other spellings (`CC-BY`) are stored as the code |
+| `authorName`, `authorPhone`, `authorLocation` | `metadata.author` `name`, `phone`, `location` | plain text |
+| `authorEmail` | `metadata.author.email` | an email address |
+| `authorImage` | `metadata.author.image` | a file path or web address |
+| `authorWebsite`, `authorWebsite2`, `authorSocialLink`, `authorSocialLink2` | `metadata.author` `website`, `website2`, `socialLink`, `socialLink2` | a web address |
+| `logo` | `metadata.site.logo` | a file in the site or a web address, never a path that leaves the site |
+| `domain` | `metadata.site.domain` | a web address |
+| `sameAs`, `keywords`, `mcp` | `metadata.site` | a list, cleaned as it is stored |
+| `homePageId` | `metadata.site.homePageId` | the id of a page in the site |
+| `lang`, `gaID` | `metadata.site.settings` | text |
+| `private`, `canonical`, `pathauto`, `publishPagesOn`, `sw`, `forceUpgrade`, `pageCache` | `metadata.site.settings` | true or false |
+| `attribution` | `metadata.site.settings.attribution` | true or false; stays on while the site holds a [lineage](#attribution-is-opt-in) |
+
+- **Reading never checks.** `GET /x/api/v1/site/settings` answers every setting as it is stored, whatever an old site holds, and `null` for one the site doesn't have.
+- **Saving changes only what is named.** `PATCH /x/api/v1/site/settings` with `{ "settings": { "<name>": <value> } }`. Every value is checked before any is written, so a refused save changes nothing, and keys the rules don't know are kept. `null` or an empty value removes a setting; the title and license can't be removed. A refusal names the setting in `data.setting`.
+- **An old value never blocks a save.** A license or email that is sent back unchanged is accepted even when it would be refused as new.
+- **A web address that is not allowed** (`javascript:` and other schemes off the allow-list) is refused, not stored as empty.
+- **Platform features** apply here as on the screens: settings of a form the site's platform turned off (`authorManifest`, `seoManifest`, `siteManifest`) are refused with 403, and a full settings form keeps the stored values instead.
+- **Settings forms** use the same rules, more forgivingly, because they send every field they show: `null` and a blank license leave what is stored, blank text is stored as `""`, on and off may be text, and a home page that is gone is unset.
+
+Theme values are not here: see [theme settings](#theme-settings-the-theme-settings-entity) and the appearance settings. `saveOutline` and page saves are not affected.
+
 ## Private site data belongs to one site folder
 
 `siteData/<siteUuid>/` is keyed by the id in `site.json`, and that id is public and authored. An id alone is therefore never enough to reach private data.
@@ -578,6 +608,7 @@ This first step covers entity writes. Core site writes (saveOutline, page saves)
 - `jobs.json`: starting, running, failing, cancelling and reading jobs; the per-owner limit; stalls, time limits and retention. The cases describe a kind's runner as a script of step reports, so both backends run the same jobs.
 - `lineage.json`: the lineage document checks, remix refusal, ShareAlike, and the attribution notice markup (exact bytes).
 - `publishing.json`: where a site's publishing settings are stored, the document checks, and what the site API and the install side may each change (locked Waypoints), and what a new site gets from the install.
+- `site-settings.json`: reading, saving and refusing site settings through the API and through a settings form.
 - `theme-settings.json`: which fields a theme settings form keeps and the value schema built from them, values in effect, saving (merge, defaults, coercion, refusals, exact bytes) and where a theme's form file may be.
 - `kits.json`: what saving a site as a Kit collects into `build.config`, and what making a site from a Kit writes and skips.
 - `query.json`: the shared query (filters, list fields, sort, paging, field selection and refusals), run against plain records in each backend's query function and through `jos.index` and `item` lists.
