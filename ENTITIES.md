@@ -47,7 +47,7 @@ Machine-readable parts:
 | --- | --- | --- |
 | `datastore` | yes | Files and their `files.json` records (the `file` entity). |
 | `config` | yes | One JSON document per key (CMI). |
-| `jos.items` | no (for now) | Pages in `site.json`. |
+| `jos.items` | through the page operations | Pages in `site.json`. See [Saving one page](#saving-one-page). |
 | `jos.index` | yes | A JSON Outline Schema index in `<scope>/entities/<type>s.json` whose items point by `location` to one HTML file each, relative to the scope folder. Regions and templates. See [JOS index entities](#jos-index-entities-storagetype-josindex). |
 | `jos` | see entity | A `site.json` manifest: read only as the `site` entity, writable by name as [`site-settings`](#site-settings-the-site-settings-entity). |
 | `webcomponent`, `file` | no | Theme and skeleton listings. |
@@ -542,6 +542,30 @@ A site's **publishing settings** are its Waypoint wiring ([haxtheweb/issues#3483
 
 The Workbench's "Where it goes" step writes it after a site is made, and Site settings reads and writes it later. Listing which Waypoints an install offers, and running beam and broadcast jobs, stay with the install and the supplier.
 
+## Saving one page
+
+A page is more than its record: changing its title, parent or place also changes addresses, the order of other pages and the pages below it. So pages are saved through the page operations each backend already has, never written as a record ([haxtheweb/issues#3483](https://github.com/haxtheweb/issues/issues/3483)). `PATCH /x/api/v1/items/{idOrSlug}` takes one operation, or `{ "item": { "<name>": <value> } }` with any of the page's values, which `src/lib/itemSave.js` (haxcms-nodejs) and `lib/ItemSave.php` (haxcms-php) turn into operations.
+
+| Value | Operation | Accepts |
+| --- | --- | --- |
+| `title` | `setTitle` | text, never blank |
+| `slug` | `setSlug` | an address no other page has; the page then keeps it |
+| `overridePathauto` | `setOverridePathauto` | true or false |
+| `description`, `icon` | `setDescription`, `setIcon` | text, or `null` or empty to remove it |
+| `image` | `setImage` | a file path or web address, or `null` or empty to remove it |
+| `tags`, `relatedItems` | `setTags`, `setRelatedItems` | text or a list of text, or `null` or empty to remove them |
+| `published`, `hideInMenu`, `locked` | `setPublished`, `setHideInMenu`, `setLocked` | true or false |
+| `parent`, `order` | `setParent` | the id of a page, or `null` for the top; the place among its siblings, counted from 0 |
+
+- **All or nothing.** Every value is checked before anything changes. A refusal names the value in `data.field`.
+- **One save.** The operations run in order in memory (unlock, move, address setting, title, address, the rest, lock), and the page is written once, as one version in its history and one page save for plugins.
+- **What is already so is not a change.** Sending a page back as it was read writes nothing, and never moves it or gives it a new address.
+- **Moves are checked.** The parent must be a page in the site, never the page itself or one below it, and the outline's depth limit holds. No `order` with a new parent means last.
+- **Locks.** A locked page can move. Anything else is refused (423, `locked`) unless the same save unlocks it.
+- **Platform features** apply as they do to the operations: `outlineDesigner` to every change, `pageBreak` to the page's details.
+
+The page's content is saved by the content routes, and the whole outline by `saveOutline`; neither goes through this.
+
 ## Site settings (the `site-settings` entity)
 
 What a site says about itself in `site.json` ([haxtheweb/issues#3483](https://github.com/haxtheweb/issues/issues/3483)). Every door that writes these values (the settings screens, in-place edits, and the API) uses one set of rules, in `src/lib/siteSettings.js` (haxcms-nodejs) and `lib/HAXCMSSiteSettings.php` (haxcms-php). Nothing moves: each setting has a name and stays at the key it has always had.
@@ -605,6 +629,7 @@ This first step covers entity writes. Core site writes (saveOutline, page saves)
 - `jos-index.json`: save, load, list and delete on a `jos.index` entity; the index bytes; generated ids; sanitized content; rollback of a failed save; links in a scope folder; the `user` scope.
 - `routes.json`: the `/x/api/v1/entities/{type}` answers for a `jos.index` type: status codes, bodies, scopes, the address query, refusals and which types are served.
 - `regions.json`: which region records a page shows (names, the three visibilities, the parent chain, loops, orphans, order) and moving page-based regions to records.
+- `item-save.json`: saving one page by its values: the operations that run, what the pages hold afterwards, and refusals.
 - `jobs.json`: starting, running, failing, cancelling and reading jobs; the per-owner limit; stalls, time limits and retention. The cases describe a kind's runner as a script of step reports, so both backends run the same jobs.
 - `lineage.json`: the lineage document checks, remix refusal, ShareAlike, and the attribution notice markup (exact bytes).
 - `publishing.json`: where a site's publishing settings are stored, the document checks, and what the site API and the install side may each change (locked Waypoints), and what a new site gets from the install.
