@@ -210,6 +210,7 @@ Describes the active theme and theme-level settings:
 Stores audience, feature toggles, and block-allow lists used to constrain editing behavior in HAXcms:
 
 - `audience` - `novice` or `expert` (defaults to `expert` when missing). Used to tailor UI; it does not change how `allowedBlocks` is interpreted.
+- `hiddenButtons` - ids of the text toolbar buttons the site hides (for example `["code", "keyboardKey"]`). What is hidden is stored, so a new button shows on every site. Hiding a button leaves its keyboard shortcut and existing content alone. The ids are in hax-body's [`hax-toolbar-tools.js`](https://github.com/haxtheweb/webcomponents/blob/master/elements/hax-body/lib/hax-toolbar-tools.js); an id an editor does not know is skipped.
 - `features` - boolean map of platform capabilities. A **missing key means enabled**; only an explicit `false` turns a feature off. Keys HAXcms currently recognizes: `addPage`, `saveAndEdit`, `deletePage`, `styleGuide`, `outlineDesigner`, `insights`, `siteManifest`, `themeManifest`, `palette` (off: the palette a Kit set stays; the editor hides every palette picker, and an Appearance save keeps the palette as it is, a theme change included), `authorManifest`, `seoManifest`, `addBlock`, `contentMap`, `viewSource`, `uploadMedia`, `onlineMedia`, `pageBreak`, `pageTemplates`, `blockTemplates`, `popularGizmos`, `recentGizmos`, `community`, `views` (source of truth: `__supportedFeatures` in `haxcms-site-store.js`).
 - `allowedBlocks` - allow-list of optional block tags (HTML tags / registered web-component tag names):
   - missing or `[]` - no allow-list defined, every block is allowed
@@ -222,7 +223,7 @@ Current compatibility support in HAXcms also accepts legacy keys:
 - `blocks` mapped to modern `allowedBlocks`
 - feature booleans written directly on `platform` (for example `platform.addPage`) are folded into `features`
 
-New data should only use `audience`, `features` and `allowedBlocks`.
+New data should only use `audience`, `hiddenButtons`, `features` and `allowedBlocks`.
 
 ### `metadata.author` and `metadata.build`
 
@@ -320,7 +321,7 @@ Provides initial HAXcms site configuration:
 - `description` – default description for the new site.
 - `theme` – HAXcms theme identifier to apply to the generated site.
 - `settings` – optional; copied into `metadata.site.settings` of the new site.
-- `platform` – optional; copied into `metadata.platform` of the new site (same `{ audience, features, allowedBlocks }` model described above).
+- `platform` – optional; copied into `metadata.platform` of the new site (same `{ audience, hiddenButtons, features, allowedBlocks }` model described above).
 - `plugins` – optional array of plugin ids (lowercase, dash-separated) to enable on a site created from this skeleton, for example a blog skeleton enabling comments. A starting point only: changing or removing the skeleton later has no effect on sites made from it. Defined by the HAXcms plugin specification (https://github.com/haxtheweb/haxcms-plugin-examples/pull/1).
 
 #### `build`
@@ -394,7 +395,7 @@ These are recommended improvements to keep Skeleton API data easier to ingest an
 
 1. **Promote platform metadata to a first-class field** — *done as `site.platform`* in current generator output; readers should still check `_skeleton.originalMetadata.platform` for older exports.
 2. **Document a normalized platform schema**
-   - Canonical shape: `{ audience, features, allowedBlocks }`.
+   - Canonical shape: `{ audience, hiddenButtons, features, allowedBlocks }`.
    - Keep legacy read support for `{ delete, blocks }` but avoid writing legacy keys in new skeletons.
 3. **Expose richer list metadata from `skeletonsList`**
    - Keep returning `machineName` / `machine-name` and `priority` for predictable client sorting and lookup.
