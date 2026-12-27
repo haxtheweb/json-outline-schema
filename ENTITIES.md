@@ -497,6 +497,38 @@ Every drawn page of a site with a lineage carries this notice, built only from t
 - It is **stamped, not a region record**, so it cannot be deleted or edited away: as the last child of the drawn theme's `<site-region name="footerPrimary">` (after its records), or, when the theme draws no `footerPrimary`, just before `</body>`.
 - Live servers do not stamp regions; there `site-region` reads `GET /x/api/v1/lineage` (a static host: `_config/lineage.json`) and adds the same markup, only when the site has attribution turned on (Attribution is opt in, above) and the page has no `[data-haxcms-attribution]` element yet, so a site that never opted in is never asked and a stamped page never shows it twice. Static builds (both backends' static pages and `site:build-static` in create) stamp it into the files. The site status page shows it too.
 
+## Redirects (the `redirects` entity)
+
+When a page's address changes, its old address should keep working ([haxtheweb/issues#3580](https://github.com/haxtheweb/issues/issues/3580)). `redirects` is a config entity at `site` scope with one key, `redirects`, at `settings/{key}.json`: `<site>/_config/settings/redirects.json`. It is public, so it is cloned, exported and published with the site, and it is not in `site.json`, which every visitor loads.
+
+```json
+{
+  "redirects": [
+    { "from": "old/lesson-one", "item": "item-1", "source": "auto" },
+    { "from": "node/42", "item": "item-2", "source": "import" },
+    { "from": "apply", "url": "https://example.org/apply", "source": "manual" }
+  ]
+}
+```
+
+- **A list, oldest first**, not an object keyed by path: a page's address can be a whole number (`2024`), which a config document's keys can't be (above).
+- **An entry** has `from`, one target (`item`, a page's id, or `url`) and `source`: `auto` (a page moved), `import` (an importer knew the old address) or `manual` (someone set it). It says nothing about who or when. An `auto` entry always leads to a page.
+- **To the page, not its address.** An entry names the page's id, so renaming A to B to C never makes a chain and the redirect survives later moves.
+- **`from` is a path** as page slugs are stored: no outer slashes, case as given, 1 to 512 characters. Refused: an empty, `.` or `..` segment (so a leading `//` too), `\`, control characters, `?`, `#`, `<`, `>`, `"`, a segment `x` (the site API), and a first segment that is `files` or starts with `.` or `_`. Each `from` is there once.
+- **`url`** is `http` or `https` with a plain host, no sign-in part, and no spaces, quotes, angle brackets or backslashes. It is only ever stored by someone who can edit the site, never built from a request.
+- **Checked before it is written** (`invalid-redirects`). A file edited by hand still loads, without the entries that break a rule.
+
+**Looking a path up.** The requested path is percent-decoded once and held to the rules above. Then, in order: a page has that address (published or not), so there is no redirect; no entry has it, so there is none; a `url` entry leads there; an `item` entry leads to the page's address now. A page that is unpublished, gone or has no address gives the same answer as no redirect, so a redirect never says that an unpublished page exists.
+
+**Recording a move.** Given every page's address and published state before and after a change, each page that was published before and has another address now leaves an `auto` entry for its old one, in the order the pages are in.
+
+- A new `auto` entry replaces an older `auto` or `import` one for the same path, and goes to the end. A `manual` one is never replaced.
+- An `auto` or `import` entry that leads a page to the address it now has is dropped.
+- A page that is new, deleted, or was not published leaves nothing.
+- At most 1000 entries, and no more than fit in a config document. The oldest `auto` entries go first. `manual` and `import` entries are never dropped to make room, so with 1000 of those a move records nothing.
+
+The cases are in `conformance/entities/redirects.json`. Answering a request, static output and the settings screen are not specified yet.
+
 ## Publishing (the `publishing` entity)
 
 A site's **publishing settings** are its Waypoint wiring ([haxtheweb/issues#3483](https://github.com/haxtheweb/issues/issues/3483), [#3422](https://github.com/haxtheweb/issues/issues/3422)): which Waypoints it is set up with, whether each is locked by the install or optional, whether an optional one is on, and what each last reported. Waypoints are named as [waypoint-schema](https://github.com/haxtheweb/waypoint-schema/blob/main/SPEC.md) names them, `<supplier machineName>#<id>`. A git remote or GitHub Pages is a Waypoint like any other, so there is no separate git record.
@@ -632,6 +664,7 @@ This first step covers entity writes. Core site writes (saveOutline, page saves)
 - `item-save.json`: saving one page by its values: the operations that run, what the pages hold afterwards, and refusals.
 - `jobs.json`: starting, running, failing, cancelling and reading jobs; the per-owner limit; stalls, time limits and retention. The cases describe a kind's runner as a script of step reports, so both backends run the same jobs.
 - `lineage.json`: the lineage document checks, remix refusal, ShareAlike, and the attribution notice markup (exact bytes).
+- `redirects.json`: the redirects document checks, which paths are addresses, where a path leads, and what a move records.
 - `publishing.json`: where a site's publishing settings are stored, the document checks, and what the site API and the install side may each change (locked Waypoints), and what a new site gets from the install.
 - `site-settings.json`: reading, saving and refusing site settings through the API and through a settings form.
 - `theme-settings.json`: which fields a theme settings form keeps and the value schema built from them, values in effect, saving (merge, defaults, coercion, refusals, exact bytes) and where a theme's form file may be.
