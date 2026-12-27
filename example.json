@@ -33,6 +33,7 @@
     },
     "platform": {
       "audience": "expert",
+      "hiddenButtons": ["keyboardKey"],
       "features": {
         "addPage": true,
         "deletePage": true,

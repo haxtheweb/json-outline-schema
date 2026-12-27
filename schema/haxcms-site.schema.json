@@ -203,6 +203,13 @@
           "type": "string",
           "enum": ["novice", "expert"]
         },
+        "hiddenButtons": {
+          "description": "Text toolbar buttons this site hides, by id. Missing = every button of the audience's toolbar shows. Ids are owned by hax-body (hax-toolbar-tools.js); an id an editor does not know is skipped and kept.",
+          "type": "array",
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]{0,39}$" }
+        },
         "features": {
           "description": "Feature toggles. A missing key means the feature is ENABLED; only an explicit `false` disables it.",
           "type": "object",
