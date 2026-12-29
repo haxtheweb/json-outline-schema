@@ -527,7 +527,24 @@ When a page's address changes, its old address should keep working ([haxtheweb/i
 - A page that is new, deleted, or was not published leaves nothing.
 - At most 1000 entries, and no more than fit in a config document. The oldest `auto` entries go first. `manual` and `import` entries are never dropped to make room, so with 1000 of those a move records nothing.
 
-The cases are in `conformance/entities/redirects.json`. Answering a request, static output and the settings screen are not specified yet.
+**When nothing is recorded.** A private site records no moves, and neither does a site whose `recordRedirects` [setting](#site-settings-the-site-settings-entity) is `false`. A site without the setting records. Redirects it already has still answer.
+
+**Adding one by hand.** Given the site's pages, its redirects and an entry with `from` and one target, the entry is stored as `manual`, at the end. Outer slashes of `from` are dropped first. Each refusal has its own code, checked in this order:
+
+| Code | Why |
+| --- | --- |
+| `invalid-redirects` | `from`, the page id or the address breaks a rule above |
+| `unknown-page` | `item` is not a page of this site |
+| `page-has-address` | a page has that address now, so the redirect would never be used |
+| `redirect-exists` | the address has a redirect already |
+| `redirect-loop` | `url` is an address on the site's own `domain` that leads back to `from`, on its own or through other redirects |
+| `too-many-redirects` | there is no room once every `auto` entry has gone |
+
+**Taking them away.** One redirect by its `from`, whatever its source, or every `auto` one at once.
+
+The site API: `GET /x/api/v1/redirects` answers `{ "redirects": [...], "recording": true }`; `POST` adds one; `DELETE` with `?from=` takes one away and with `?source=auto` takes the automatic ones. Every change answers the list as it is then.
+
+The cases are in `conformance/entities/redirects.json`. Answering a request and static output are not specified yet.
 
 ## Publishing (the `publishing` entity)
 
@@ -616,7 +633,7 @@ What a site says about itself in `site.json` ([haxtheweb/issues#3483](https://gi
 | `sameAs`, `keywords`, `mcp` | `metadata.site` | a list, cleaned as it is stored |
 | `homePageId` | `metadata.site.homePageId` | the id of a page in the site |
 | `lang`, `gaID` | `metadata.site.settings` | text |
-| `private`, `canonical`, `pathauto`, `publishPagesOn`, `sw`, `forceUpgrade`, `pageCache` | `metadata.site.settings` | true or false |
+| `private`, `canonical`, `pathauto`, `publishPagesOn`, `recordRedirects`, `sw`, `forceUpgrade`, `pageCache` | `metadata.site.settings` | true or false |
 | `attribution` | `metadata.site.settings.attribution` | true or false; stays on while the site holds a [lineage](#attribution-is-opt-in) |
 
 - **Reading never checks.** `GET /x/api/v1/site/settings` answers every setting as it is stored, whatever an old site holds, and `null` for one the site doesn't have.
