@@ -153,6 +153,7 @@
           "properties": {
             "lang": { "type": "string" },
             "publishPagesOn": { "type": "boolean" },
+            "recordRedirects": { "description": "Keep old page addresses working: record a redirect when a published page's address changes. On when the site has no value.", "type": "boolean" },
             "canonical": { "type": "boolean" },
             "pathauto": { "description": "Build slugs from the page title and parent path automatically.", "type": "boolean" },
             "private": { "type": "boolean" },
