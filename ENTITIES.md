@@ -520,6 +520,15 @@ When a page's address changes, its old address should keep working ([haxtheweb/i
 
 **Looking a path up.** The requested path is percent-decoded once and held to the rules above. Then, in order: a page has that address (published or not), so there is no redirect; no entry has it, so there is none; a `url` entry leads there; an `item` entry leads to the page's address now. A page that is unpublished, gone or has no address gives the same answer as no redirect, so a redirect never says that an unpublished page exists.
 
+**Bringing old addresses in.** A page of an import can name the addresses it had where it came from, in `oldAddresses`: paths from the root of the old site, the one visitors used most first, percent-decoded. The list is read when the site is made and is not kept on the page. Each address becomes an `import` entry that leads to the new page, unless:
+
+- it breaks a rule for `from` above (outer slashes are dropped first), so an old home page needs none;
+- a page of the new site has that address, its own page included;
+- an earlier entry has it;
+- the page came in unpublished, so visitors never had its address.
+
+Every page's first address is taken before any page's second one, and what does not fit in 1000 entries or a config document is left out. A list that can't be stored never stops the site from being made. This is not a move, so a private site keeps them too: they were public where they came from. The cases are in `conformance/entities/redirects-import.json`.
+
 **Recording a move.** Given every page's address and published state before and after a change, each page that was published before and has another address now leaves an `auto` entry for its old one, in the order the pages are in.
 
 - A new `auto` entry replaces an older `auto` or `import` one for the same path, and goes to the end. A `manual` one is never replaced.
