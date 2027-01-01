@@ -157,6 +157,10 @@
             "canonical": { "type": "boolean" },
             "pathauto": { "description": "Build slugs from the page title and parent path automatically.", "type": "boolean" },
             "private": { "type": "boolean" },
+            "loginLink": {
+              "description": "Show visitors a \"Log in\" link where the site has a backend to log in to. Off when missing.",
+              "type": "boolean"
+            },
             "sw": { "description": "Enable the offline service worker.", "type": "boolean" },
             "forceUpgrade": { "type": "boolean" },
             "gaID": { "description": "Google Analytics measurement id.", "type": ["string", "null"] }

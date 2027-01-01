@@ -643,6 +643,7 @@ What a site says about itself in `site.json` ([haxtheweb/issues#3483](https://gi
 | `homePageId` | `metadata.site.homePageId` | the id of a page in the site |
 | `lang`, `gaID` | `metadata.site.settings` | text |
 | `private`, `canonical`, `pathauto`, `publishPagesOn`, `recordRedirects`, `sw`, `forceUpgrade`, `pageCache` | `metadata.site.settings` | true or false |
+| `loginLink` | `metadata.site.settings.loginLink` | true or false, off when the site has no value: whether visitors see a "Log in" link, where the site has a backend to log in to. A static copy never shows it |
 | `attribution` | `metadata.site.settings.attribution` | true or false; stays on while the site holds a [lineage](#attribution-is-opt-in) |
 
 - **Reading never checks.** `GET /x/api/v1/site/settings` answers every setting as it is stored, whatever an old site holds, and `null` for one the site doesn't have.
